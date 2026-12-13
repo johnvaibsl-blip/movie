@@ -1,0 +1,24 @@
+{
+  "name": "Bangla First",
+  "scrapers": [
+    {
+      "id": "bangla-first",
+      "name": "Bangla",
+      "version": "1.0.0",
+      "filename": "providers/bangla.js",
+      "supportedTypes": ["movie", "tv"],
+      "enabled": true,
+      "contentLanguage": ["bn"],
+      "catalogs": [
+        { "id": "kolkata-movies", "name": "Kolkata Movies", "type": "movie",
+          "extra": [{ "name": "search", "isRequired": false }] },
+        { "id": "kolkata-series", "name": "Kolkata Series", "type": "tv",
+          "extra": [{ "name": "search", "isRequired": false }] },
+        { "id": "bangladeshi-movies", "name": "Bangladeshi Movies", "type": "movie",
+          "extra": [{ "name": "search", "isRequired": false }] },
+        { "id": "bangladeshi-series", "name": "Bangladeshi Series", "type": "tv",
+          "extra": [{ "name": "search", "isRequired": false }] }
+      ]
+    }
+  ]
+}
