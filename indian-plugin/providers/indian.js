@@ -4,7 +4,7 @@
 //
 // Put your own TMDB API key below (themoviedb.org -> Settings -> API).
 // A v3 key (32 chars) or a v4 Read Access Token (starts with eyJ) both work.
-var TMDB_API_KEY = 'YOUR_TMDB_API_KEY';
+var TMDB_API_KEY = 'ed5702a7eeda648e25bd264142cf108a';
 
 var INDIAN_LANGS = ['hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'or', 'as', 'ur'];
 
