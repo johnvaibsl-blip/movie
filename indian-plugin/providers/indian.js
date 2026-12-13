@@ -1,6 +1,6 @@
 // Aviora — VyseTV catalog plugin (scraper-list format).
 // Latest Releases: movies + series merged, equal quantity (10 + 10).
-// Bangla rows: Kolkata + Bangladeshi merged 70% / 30% (14 + 6 per page).
+// Bangla row: movies + series merged equal (10 + 10), Kolkata/Bangladeshi 70/30 inside.
 // Catalog only: playback uses VyseTV own sources via the TMDB id.
 var TMDB_API_KEY = 'ed5702a7eeda648e25bd264142cf108a';
 var INDIAN_LANGS = ['hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'or', 'as', 'ur'];
@@ -60,27 +60,28 @@ async function latestReleases(page) {
   var series = (both[1].results || []).slice(0, 10).map(function (i) { return toMeta(i, 'tv'); });
   return { metas: mergeRatio(movies, series), nextPageToken: String(page + 1) };
 }
-async function bangla(type, page) {
-  var both = await Promise.all([
-    discover(type, { with_origin_country: 'IN', with_original_language: 'bn', sort_by: 'popularity.desc' }, page),
-    discover(type, { with_origin_country: 'BD', with_original_language: 'bn', sort_by: 'popularity.desc' }, page)
-  ]);
-  var kolkata = (both[0].results || []).slice(0, 14).map(function (i) { return toMeta(i, type); });
-  var bd = (both[1].results || []).slice(0, 6).map(function (i) { return toMeta(i, type); });
-  return { metas: mergeRatio(kolkata, bd), nextPageToken: String(page + 1) };
+async function bangla(page) {
+  function q(type, origin) {
+    return discover(type, { with_origin_country: origin, with_original_language: 'bn', sort_by: 'popularity.desc' }, page);
+  }
+  var all = await Promise.all([q('movie', 'IN'), q('movie', 'BD'), q('tv', 'IN'), q('tv', 'BD')]);
+  function take(data, type, n) { return (data.results || []).slice(0, n).map(function (i) { return toMeta(i, type); }); }
+  var movies = mergeRatio(take(all[0], 'movie', 7), take(all[1], 'movie', 3));
+  var series = mergeRatio(take(all[2], 'tv', 7), take(all[3], 'tv', 3));
+  return { metas: mergeRatio(movies, series), nextPageToken: String(page + 1) };
 }
 async function indian(type, page) {
   var data = await discover(type, { with_origin_country: 'IN', sort_by: 'popularity.desc', 'vote_count.gte': '10' }, page);
   return { metas: (data.results || []).map(function (i) { return toMeta(i, type); }), nextPageToken: String(page + 1) };
 }
 async function searchCatalog(catalogId, query, page) {
-  var types = catalogId === 'latest-releases' ? ['movie', 'tv']
+  var types = catalogId === 'latest-releases' || catalogId === 'bangla' ? ['movie', 'tv']
     : [catalogId.indexOf('series') >= 0 ? 'tv' : 'movie'];
   var all = [];
   for (var t = 0; t < types.length; t++) {
     var type = types[t];
     var data = await tmdb('/search/' + type, { query: query, page: page, include_adult: 'false', language: 'en-US' });
-    var banglaRow = catalogId.indexOf('bangla') === 0;
+    var banglaRow = catalogId === 'bangla';
     (data.results || []).forEach(function (item) {
       var ok;
       if (banglaRow) ok = item.original_language === 'bn';
@@ -100,8 +101,7 @@ async function getCatalog(args) {
   var page = parseInt(args.pageToken, 10) || Math.floor((args.skip || extra.skip || 0) / 20) + 1;
   if (search) return searchCatalog(catalogId, search, page);
   if (catalogId === 'latest-releases') return latestReleases(page);
-  if (catalogId === 'bangla-movies') return bangla('movie', page);
-  if (catalogId === 'bangla-series') return bangla('tv', page);
+  if (catalogId === 'bangla') return bangla(page);
   if (catalogId === 'indian-series') return indian('tv', page);
   return indian('movie', page);
 }

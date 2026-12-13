@@ -4,7 +4,7 @@
     {
       "id": "indian-first",
       "name": "Aviora",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -45,17 +45,6 @@
           ]
         },
         {
-          "id": "bangla-movies",
-          "name": "Bangla Movies",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        },
-        {
           "id": "indian-series",
           "name": "Indian Series",
           "type": "tv",
@@ -67,9 +56,9 @@
           ]
         },
         {
-          "id": "bangla-series",
-          "name": "Bangla Series",
-          "type": "tv",
+          "id": "bangla",
+          "name": "Bangla",
+          "type": "movie",
           "extra": [
             {
               "name": "search",
