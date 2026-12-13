@@ -1,4 +1,4 @@
-// Indian Bangla — VyseTV catalog plugin (scraper-list format).
+// Aviora — VyseTV catalog plugin (scraper-list format).
 // One mixed plugin: Latest (Indian + Bangladeshi) first, then Indian,
 // Kolkata (Indian Bengali) and Bangladeshi rows. Catalog only: playback
 // uses VyseTV own sources via the TMDB id.

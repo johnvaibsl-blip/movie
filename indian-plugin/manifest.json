@@ -1,10 +1,10 @@
 {
-  "name": "Indian Bangla",
+  "name": "Aviora",
   "scrapers": [
     {
       "id": "indian-first",
-      "name": "Indian Bangla",
-      "version": "2.0.0",
+      "name": "Aviora",
+      "version": "2.0.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
