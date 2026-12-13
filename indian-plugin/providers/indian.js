@@ -1,11 +1,8 @@
-// Indian First — VyseTV catalog plugin (scraper-list format).
-// Lists Indian movies/series from TMDB (origin country IN) as Home rows.
-// Catalog only: playback uses VyseTV's own sources via the TMDB id.
-//
-// Put your own TMDB API key below (themoviedb.org -> Settings -> API).
-// A v3 key (32 chars) or a v4 Read Access Token (starts with eyJ) both work.
+// Indian Bangla — VyseTV catalog plugin (scraper-list format).
+// One mixed plugin: Latest (Indian + Bangladeshi) first, then Indian,
+// Kolkata (Indian Bengali) and Bangladeshi rows. Catalog only: playback
+// uses VyseTV own sources via the TMDB id.
 var TMDB_API_KEY = 'ed5702a7eeda648e25bd264142cf108a';
-
 var INDIAN_LANGS = ['hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'or', 'as', 'ur'];
 
 function tmdb(path, params) {
@@ -25,9 +22,7 @@ function tmdb(path, params) {
   });
 }
 
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
+function today() { return new Date().toISOString().slice(0, 10); }
 
 function toMeta(item, type) {
   var date = item.release_date || item.first_air_date || '';
@@ -45,6 +40,24 @@ function toMeta(item, type) {
   };
 }
 
+// catalog id -> TMDB discover filters. Latest rows sort by release date,
+// newest first; the rest by popularity.
+function filters(catalogId, type) {
+  var dateField = type === 'tv' ? 'first_air_date' : 'primary_release_date';
+  if (catalogId.indexOf('latest') === 0) {
+    var f = { with_origin_country: 'IN|BD', sort_by: dateField + '.desc', 'vote_count.gte': '5' };
+    f[dateField + '.lte'] = today();
+    return f;
+  }
+  if (catalogId.indexOf('kolkata') === 0) {
+    return { with_origin_country: 'IN', with_original_language: 'bn', sort_by: 'popularity.desc' };
+  }
+  if (catalogId.indexOf('bangladeshi') === 0) {
+    return { with_origin_country: 'BD', with_original_language: 'bn', sort_by: 'popularity.desc' };
+  }
+  return { with_origin_country: 'IN', sort_by: 'popularity.desc', 'vote_count.gte': '10' };
+}
+
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
@@ -58,30 +71,28 @@ async function getCatalog(args) {
     data = await tmdb('/search/' + type, {
       query: search, page: page, include_adult: 'false', language: 'en-US'
     });
+    var bangla = catalogId.indexOf('kolkata') === 0 || catalogId.indexOf('bangladeshi') === 0;
+    var origin = catalogId.indexOf('kolkata') === 0 ? 'IN' : 'BD';
     var results = (data.results || []).filter(function (item) {
+      if (bangla) {
+        if (item.original_language !== 'bn') return false;
+        if (type === 'tv' && item.origin_country && item.origin_country.length) {
+          return item.origin_country.indexOf(origin) >= 0;
+        }
+        return true;
+      }
       if (type === 'tv' && item.origin_country && item.origin_country.length) {
-        return item.origin_country.indexOf('IN') >= 0;
+        return item.origin_country.indexOf('IN') >= 0 || item.origin_country.indexOf('BD') >= 0;
       }
       return INDIAN_LANGS.indexOf(item.original_language) >= 0;
     });
     return { metas: results.map(function (i) { return toMeta(i, type); }) };
   }
 
-  var isNew = catalogId.indexOf('-new') >= 0;
-  var params = {
-    with_origin_country: 'IN',
-    include_adult: 'false',
-    language: 'en-US',
-    page: page
-  };
-  if (isNew) {
-    params.sort_by = (type === 'tv' ? 'first_air_date' : 'primary_release_date') + '.desc';
-    params['vote_count.gte'] = '5';
-    params[type === 'tv' ? 'first_air_date.lte' : 'primary_release_date.lte'] = today();
-  } else {
-    params.sort_by = 'popularity.desc';
-    params['vote_count.gte'] = '10';
-  }
+  var params = filters(catalogId, type);
+  params.include_adult = 'false';
+  params.language = 'en-US';
+  params.page = page;
   data = await tmdb('/discover/' + type, params);
   return {
     metas: (data.results || []).map(function (i) { return toMeta(i, type); }),
@@ -89,10 +100,6 @@ async function getCatalog(args) {
   };
 }
 
-// Catalog only — no streams of its own. VyseTV plays these titles from its
-// built-in sources using the TMDB id.
-async function getStreams() {
-  return [];
-}
+async function getStreams() { return []; }
 
 module.exports = { getCatalog: getCatalog, getStreams: getStreams };
