@@ -3,8 +3,8 @@
   "scrapers": [
     {
       "id": "indian-first",
-      "name": "Aviora",
-      "version": "2.2.0",
+      "name": "Desi",
+      "version": "2.2.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
