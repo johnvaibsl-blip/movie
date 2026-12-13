@@ -2,9 +2,9 @@
   "name": "Aviora",
   "scrapers": [
     {
-      "id": "indian-first",
-      "name": "Desi",
-      "version": "2.2.1",
+      "id": "aviora-latest",
+      "name": "Latest",
+      "version": "2.3.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -24,7 +24,7 @@
       "catalogs": [
         {
           "id": "latest-releases",
-          "name": "Latest Releases",
+          "name": "Releases",
           "type": "movie",
           "extra": [
             {
@@ -32,10 +32,33 @@
               "isRequired": false
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "aviora-indian-movies",
+      "name": "Indian",
+      "version": "2.3.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "hi",
+        "ta",
+        "te",
+        "ml",
+        "kn",
+        "bn",
+        "mr",
+        "pa"
+      ],
+      "catalogs": [
         {
           "id": "indian-movies",
-          "name": "Indian Movies",
+          "name": "Movies",
           "type": "movie",
           "extra": [
             {
@@ -43,10 +66,33 @@
               "isRequired": false
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "aviora-indian-series",
+      "name": "Indian",
+      "version": "2.3.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "hi",
+        "ta",
+        "te",
+        "ml",
+        "kn",
+        "bn",
+        "mr",
+        "pa"
+      ],
+      "catalogs": [
         {
           "id": "indian-series",
-          "name": "Indian Series",
+          "name": "Series",
           "type": "tv",
           "extra": [
             {
@@ -54,10 +100,33 @@
               "isRequired": false
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "aviora-bangla",
+      "name": "Bangla",
+      "version": "2.3.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "hi",
+        "ta",
+        "te",
+        "ml",
+        "kn",
+        "bn",
+        "mr",
+        "pa"
+      ],
+      "catalogs": [
         {
           "id": "bangla",
-          "name": "Bangla",
+          "name": "Movies & Series",
           "type": "movie",
           "extra": [
             {
