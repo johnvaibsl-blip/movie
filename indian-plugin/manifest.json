@@ -1,0 +1,24 @@
+{
+  "name": "Indian First",
+  "scrapers": [
+    {
+      "id": "indian-first",
+      "name": "Indian",
+      "version": "1.0.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": ["movie", "tv"],
+      "enabled": true,
+      "contentLanguage": ["hi", "ta", "te", "ml", "kn", "bn", "mr", "pa"],
+      "catalogs": [
+        { "id": "indian-movies", "name": "Indian Movies", "type": "movie",
+          "extra": [{ "name": "search", "isRequired": false }] },
+        { "id": "indian-series", "name": "Indian Series", "type": "tv",
+          "extra": [{ "name": "search", "isRequired": false }] },
+        { "id": "indian-movies-new", "name": "New Indian Movies", "type": "movie",
+          "extra": [{ "name": "search", "isRequired": false }] },
+        { "id": "indian-series-new", "name": "New Indian Series", "type": "tv",
+          "extra": [{ "name": "search", "isRequired": false }] }
+      ]
+    }
+  ]
+}
