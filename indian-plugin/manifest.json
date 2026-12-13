@@ -4,7 +4,7 @@
     {
       "id": "indian-first",
       "name": "Aviora",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -23,20 +23,9 @@
       ],
       "catalogs": [
         {
-          "id": "latest-movies",
-          "name": "Latest Movies",
+          "id": "latest-releases",
+          "name": "Latest Releases",
           "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        },
-        {
-          "id": "latest-series",
-          "name": "Latest Series",
-          "type": "tv",
           "extra": [
             {
               "name": "search",
@@ -56,19 +45,8 @@
           ]
         },
         {
-          "id": "kolkata-movies",
-          "name": "Kolkata Movies",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        },
-        {
-          "id": "bangladeshi-movies",
-          "name": "Bangladeshi Movies",
+          "id": "bangla-movies",
+          "name": "Bangla Movies",
           "type": "movie",
           "extra": [
             {
@@ -89,19 +67,8 @@
           ]
         },
         {
-          "id": "kolkata-series",
-          "name": "Kolkata Series",
-          "type": "tv",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        },
-        {
-          "id": "bangladeshi-series",
-          "name": "Bangladeshi Series",
+          "id": "bangla-series",
+          "name": "Bangla Series",
           "type": "tv",
           "extra": [
             {
