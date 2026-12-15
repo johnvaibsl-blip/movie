@@ -1,9 +1,10 @@
-// Aviora v2.4.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.4.1 — VyseTV catalog plugin (scraper-list format).
 // Legal data only: TMDB discover, sorted by release/air date desc (newest first).
 // No vote_count gate (that hid brand-new releases until votes arrived).
-// Latest: IN+BD movies+series 10+10. OTT & Theatre: digital/theatrical movie
-// releases (TMDB release types 3|4, region IN). Airing Now: series with an
-// episode airing in the last 14 days. Bangla: 10+10, Kolkata/BD 70/30.
+// Latest & Airing (merged row): IN+BD latest movies 10 + series 10
+// (5 newest series + 5 series with an episode aired in the last 14 days,
+// deduped). OTT & Theatre: digital/theatrical movie releases (TMDB release
+// types 3|4, region IN). Bangla: 10+10, Kolkata/BD 70/30. Total 5 rows.
 // Catalog only: playback uses VyseTV own sources via the TMDB id.
 var TMDB_API_KEY = 'ed5702a7eeda648e25bd264142cf108a';
 var INDIAN_LANGS = ['hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'or', 'as', 'ur'];
@@ -58,12 +59,11 @@ async function ottTheatre(page) {
   return { metas: withPoster(data.results || []).map(function (i) { return toMeta(i, 'movie'); }), nextPageToken: String(page + 1) };
 }
 // Series (IN/BD) with an episode aired in the last 14 days, newest first.
-async function airingNow(page) {
-  var data = await discover('tv', {
+function airingParams() {
+  return {
     with_origin_country: 'IN|BD', sort_by: 'first_air_date.desc',
     'air_date.gte': daysAgo(14), 'air_date.lte': today()
-  }, page);
-  return { metas: withPoster(data.results || []).map(function (i) { return toMeta(i, 'tv'); }), nextPageToken: String(page + 1) };
+  };
 }
 // Interleave two lists keeping the a:b ratio (e.g. 14:6 = 70/30, 10:10 = 50/50).
 function mergeRatio(a, b) {
@@ -76,12 +76,25 @@ function mergeRatio(a, b) {
   return out;
 }
 async function latestReleases(page) {
-  var both = await Promise.all([
+  var all = await Promise.all([
     discover('movie', latestParams('movie'), page),
-    discover('tv', latestParams('tv'), page)
+    discover('tv', latestParams('tv'), page),
+    discover('tv', airingParams(), page)
   ]);
-  var movies = withPoster(both[0].results || []).slice(0, 10).map(function (i) { return toMeta(i, 'movie'); });
-  var series = withPoster(both[1].results || []).slice(0, 10).map(function (i) { return toMeta(i, 'tv'); });
+  var movies = withPoster(all[0].results || []).slice(0, 10).map(function (i) { return toMeta(i, 'movie'); });
+  // Series half: 5 newest + 5 airing now, deduped by TMDB id, backfilled
+  // from either list if one side runs short.
+  var newest = withPoster(all[1].results || []);
+  var airing = withPoster(all[2].results || []);
+  var seen = {}, seriesRaw = [];
+  function take(list, n) {
+    for (var i = 0; i < list.length && n > 0; i++) {
+      if (!seen[list[i].id]) { seen[list[i].id] = 1; seriesRaw.push(list[i]); n--; }
+    }
+  }
+  take(newest, 5); take(airing, 5);
+  if (seriesRaw.length < 10) { take(newest, 10 - seriesRaw.length); take(airing, 10 - seriesRaw.length); }
+  var series = seriesRaw.slice(0, 10).map(function (i) { return toMeta(i, 'tv'); });
   return { metas: mergeRatio(movies, series), nextPageToken: String(page + 1) };
 }
 async function bangla(page) {
@@ -134,7 +147,7 @@ async function getCatalog(args) {
   if (search) return searchCatalog(catalogId, search, page);
   if (catalogId === 'latest-releases') return latestReleases(page);
   if (catalogId === 'ott-theatre') return ottTheatre(page);
-  if (catalogId === 'airing-now') return airingNow(page);
+  if (catalogId === 'airing-now') return latestReleases(page);
   if (catalogId === 'bangla') return bangla(page);
   if (catalogId === 'indian-series') return indian('tv', page);
   return indian('movie', page);

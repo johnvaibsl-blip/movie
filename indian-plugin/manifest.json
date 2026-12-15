@@ -3,8 +3,8 @@
   "scrapers": [
     {
       "id": "aviora-latest",
-      "name": "Latest",
-      "version": "2.4.0",
+      "name": "Latest & Airing",
+      "version": "2.4.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -24,7 +24,41 @@
       "catalogs": [
         {
           "id": "latest-releases",
-          "name": "Releases",
+          "name": "Now",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-ott-theatre",
+      "name": "OTT & Theatre",
+      "version": "2.4.1",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "hi",
+        "ta",
+        "te",
+        "ml",
+        "kn",
+        "bn",
+        "mr",
+        "pa"
+      ],
+      "catalogs": [
+        {
+          "id": "ott-theatre",
+          "name": "OTT & Theatre Releases",
           "type": "movie",
           "extra": [
             {
@@ -38,7 +72,7 @@
     {
       "id": "aviora-indian-movies",
       "name": "Indian",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -72,7 +106,7 @@
     {
       "id": "aviora-indian-series",
       "name": "Indian",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -106,7 +140,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -128,74 +162,6 @@
           "id": "bangla",
           "name": "Movies & Series",
           "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-ott-theatre",
-      "name": "OTT & Theatre",
-      "version": "2.4.0",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "hi",
-        "ta",
-        "te",
-        "ml",
-        "kn",
-        "bn",
-        "mr",
-        "pa"
-      ],
-      "catalogs": [
-        {
-          "id": "ott-theatre",
-          "name": "OTT & Theatre Releases",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-airing-now",
-      "name": "Airing Now",
-      "version": "2.4.0",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "hi",
-        "ta",
-        "te",
-        "ml",
-        "kn",
-        "bn",
-        "mr",
-        "pa"
-      ],
-      "catalogs": [
-        {
-          "id": "airing-now",
-          "name": "Series Airing Now",
-          "type": "tv",
           "extra": [
             {
               "name": "search",
