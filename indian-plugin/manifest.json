@@ -4,7 +4,7 @@
     {
       "id": "aviora-latest",
       "name": "Latest & Airing",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -38,7 +38,7 @@
     {
       "id": "aviora-ott-theatre",
       "name": "OTT & Theatre",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -72,7 +72,7 @@
     {
       "id": "aviora-indian-movies",
       "name": "Indian",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -106,7 +106,7 @@
     {
       "id": "aviora-indian-series",
       "name": "Indian",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -140,7 +140,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
