@@ -1,4 +1,4 @@
-// Aviora v2.4.1 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.4.2 — VyseTV catalog plugin (scraper-list format).
 // Legal data only: TMDB discover, sorted by release/air date desc (newest first).
 // No vote_count gate (that hid brand-new releases until votes arrived).
 // Latest & Airing (merged row): IN+BD latest movies 10 + series 10
@@ -49,14 +49,66 @@ function latestParams(type) {
   p[f + '.gte'] = daysAgo(365);
   return p;
 }
-// Recent OTT (digital, type 4) + theatrical (type 3) movie releases, IN/BD.
-async function ottTheatre(page) {
-  var data = await discover('movie', {
-    with_origin_country: 'IN|BD', region: 'IN', with_release_type: '3|4',
+// Digital (OTT, type 4) releases by DIGITAL date. Sorting/filtering by
+// primary_release_date (theatre date) buried movies whose digital release
+// came weeks after theatre (e.g. Udta Teer: theatre 2026-10-23, Netflix
+// 2026-12-18). release_date + type 4 tracks the digital drop itself.
+function digitalParams() {
+  return {
+    with_origin_country: 'IN|BD', region: 'IN', with_release_type: '4',
+    sort_by: 'release_date.desc',
+    'release_date.lte': today(), 'release_date.gte': daysAgo(90)
+  };
+}
+function theatreParams() {
+  return {
+    with_origin_country: 'IN|BD', region: 'IN', with_release_type: '3',
     sort_by: 'primary_release_date.desc',
-    'primary_release_date.lte': today(), 'primary_release_date.gte': daysAgo(180)
-  }, page);
-  return { metas: withPoster(data.results || []).map(function (i) { return toMeta(i, 'movie'); }), nextPageToken: String(page + 1) };
+    'primary_release_date.lte': today(), 'primary_release_date.gte': daysAgo(60)
+  };
+}
+
+// Ranked digital drops for page 1: last 30 days of digital releases,
+// with the last 14 days ordered by popularity so known titles surface
+// above obscure same-day entries, then the rest by digital date desc.
+async function digitalRanked() {
+  var params = digitalParams();
+  params['release_date.gte'] = daysAgo(30);
+  var pages = await Promise.all([
+    discover('movie', params, 1),
+    discover('movie', params, 2),
+    discover('movie', params, 3)
+  ]);
+  var seen = {}, items = [];
+  pages.forEach(function (d) {
+    withPoster(d.results || []).forEach(function (i) {
+      if (!seen[i.id]) { seen[i.id] = 1; items.push(i); }
+    });
+  });
+  var cutoff = daysAgo(14);
+  var recent = items.filter(function (i) { return (i.release_date || '') >= cutoff; });
+  var older = items.filter(function (i) { return (i.release_date || '') < cutoff; });
+  recent.sort(function (a, b) { return (b.popularity || 0) - (a.popularity || 0); });
+  older.sort(function (a, b) { return (b.release_date || '') < (a.release_date || '') ? -1 : 1; });
+  return recent.concat(older);
+}
+// Recent OTT (digital) + theatrical movie releases, IN/BD: digital first
+// (14) merged with theatre (6), deduped by TMDB id.
+async function ottTheatre(page) {
+  var all = await Promise.all([
+    page === 1 ? digitalRanked() : discover('movie', digitalParams(), page).then(function (d) { return withPoster(d.results || []); }),
+    discover('movie', theatreParams(), page)
+  ]);
+  var digital = all[0];
+  var theatre = withPoster(all[1].results || []);
+  var merged = [];
+  // Interleave keeping digital dominant: take in ratio blocks via mergeRatio
+  // on pre-sliced, deduped lists.
+  var dSeen = {}, dList = [], tList = [];
+  digital.forEach(function (i) { if (!dSeen[i.id] && dList.length < 14) { dSeen[i.id] = 1; dList.push(i); } });
+  theatre.forEach(function (i) { if (!dSeen[i.id] && tList.length < 6) { dSeen[i.id] = 1; tList.push(i); } });
+  merged = mergeRatio(dList, tList);
+  return { metas: merged.map(function (i) { return toMeta(i, 'movie'); }), nextPageToken: String(page + 1) };
 }
 // Series (IN/BD) with an episode aired in the last 14 days, newest first.
 function airingParams() {
@@ -78,14 +130,27 @@ function mergeRatio(a, b) {
 async function latestReleases(page) {
   var all = await Promise.all([
     discover('movie', latestParams('movie'), page),
+    page === 1 ? digitalRanked() : discover('movie', digitalParams(), page).then(function (d) { return withPoster(d.results || []); }),
     discover('tv', latestParams('tv'), page),
     discover('tv', airingParams(), page)
   ]);
-  var movies = withPoster(all[0].results || []).slice(0, 10).map(function (i) { return toMeta(i, 'movie'); });
+  // Movie half: 5 newest by theatre/primary date + 5 newest digital (OTT)
+  // drops, deduped, backfilled from either list.
+  var mSeen = {}, movieRaw = [];
+  function takeMovie(list, n) {
+    for (var i = 0; i < list.length && n > 0; i++) {
+      if (!mSeen[list[i].id]) { mSeen[list[i].id] = 1; movieRaw.push(list[i]); n--; }
+    }
+  }
+  var newestMovies = withPoster(all[0].results || []);
+  var digitalMovies = all[1];
+  takeMovie(digitalMovies, 5); takeMovie(newestMovies, 5);
+  if (movieRaw.length < 10) { takeMovie(digitalMovies, 10 - movieRaw.length); takeMovie(newestMovies, 10 - movieRaw.length); }
+  var movies = movieRaw.slice(0, 10).map(function (i) { return toMeta(i, 'movie'); });
   // Series half: 5 newest + 5 airing now, deduped by TMDB id, backfilled
   // from either list if one side runs short.
-  var newest = withPoster(all[1].results || []);
-  var airing = withPoster(all[2].results || []);
+  var newest = withPoster(all[2].results || []);
+  var airing = withPoster(all[3].results || []);
   var seen = {}, seriesRaw = [];
   function take(list, n) {
     for (var i = 0; i < list.length && n > 0; i++) {
