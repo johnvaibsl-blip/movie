@@ -1,4 +1,4 @@
-// Aviora v2.11.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.12.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -67,14 +67,27 @@ function sharedOk(rule, langs) {
 }
 // Boss order 2026-12-26 (later): pick the site's four sections —
 // Recently Updated (top, carry 20), New and Popular Movies, Series
-// and TV Shows, South Indian. movielink.one HTML itself only exposes
-// "Latest Movies & Web Series" with Featured (pinned) cards first and
-// latest uploads after, so the sections are built from listing data:
-// Recently Updated = newest uploads across every category (20),
-// New and Popular Movies = Featured/pinned movies first in site
-// display order, then new movies by upload age, Series and TV Shows
-// = every series by upload order, South Indian = Tamil/Telugu/
-// Malayalam/Kannada by upload order.
+// and TV Shows, South Indian. Boss confirmed the sections are laid
+// out separately on the MovieLink front page itself. That front page
+// is movielinkbd.shop (mirror new.movielinkbd.workers.dev): its home
+// page carries section rails (Top 10, Recently Updated, New and
+// Popular Movies, Series and TV Shows, South Indian, Korean drama,
+// anime, animation, Upcoming) — verified 2026-12-26 via the search
+// crawler's render of https://movielinkbd.shop/ (South Indian rail
+// matches the site's /southIndian page order exactly). movielink.one
+// is the synced listing mirror and has no section rails, only
+// "Latest Movies & Web Series".
+// So rows now come FIRST from the real front-page sections
+// (heading-anchored parse of movielinkbd.shop, card order preserved
+// exactly as the site shows it). The shop front page sits behind a
+// Cloudflare challenge for some networks; if that fetch fails or a
+// section is not found, the row falls back to the listing-built
+// section below (movielink.one category listings) so a row is never
+// empty: Recently Updated = newest uploads across every category
+// (20), New and Popular Movies = Featured/pinned movies first in
+// site display order, then new movies by upload age, Series and TV
+// Shows = every series by upload order, South Indian = Tamil/
+// Telugu/Malayalam/Kannada by upload order.
 var ALL_PATHS = [
   ['/', false], ['/web-series-hd/', false],
   ['/hindi-movies-series/', false], ['/bangla-movies-series/', false],
@@ -423,6 +436,98 @@ async function catalogItems(catalogId, page, pagesToFetch) {
   });
   return sortItems(items, cat.sort);
 }
+
+// ---- Real front-page sections (movielinkbd.shop) -------------------
+// Heading-anchored: find the section heading text node on the front
+// page, take its cards (poster img alt = full title line, image URL
+// only — never the surrounding href) until the next section heading.
+// Card order is the site's own section order, preserved as-is.
+var FRONT_URLS = ['https://movielinkbd.shop/', 'https://new.movielinkbd.workers.dev/'];
+var SECTION_PATTERNS = {
+  'recently-updated': /recently\s+updated/i,
+  'new-popular-movies': /new\s*(?:and|&)\s*popular\s*movies/i,
+  'series-tv-shows': /series\s*(?:and|&)\s*tv\s*shows/i,
+  'south-indian': /south\s+indian/i
+};
+// Other front-page rails that end a section slice.
+var SECTION_STOP = /top\s*10|upcoming|recently\s+updated|new\s*(?:and|&)\s*popular|series\s*(?:and|&)\s*tv\s*shows|south\s+indian|korean|anime|animation|genres|languages|frequently\s+asked|trending/i;
+function headingPositions(html) {
+  // Short text nodes only (headings), never sentences/FAQ paragraphs.
+  var out = [], re = />([^<>]{3,60})</g, m;
+  while ((m = re.exec(html)) !== null) {
+    var text = m[1].replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    if (!text || /[.,:;]/.test(text)) continue;
+    if (SECTION_STOP.test(text)) out.push({ text: text, index: m.index });
+  }
+  return out;
+}
+function parseFrontCard(alt, src, tail, idx) {
+  var title = String(alt || '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  var ym = title.match(/^(.*?)\s*\((\d{4})\)\s*(.*)$/);
+  if (!ym) return null;
+  var name = ym[1].replace(/\s+/g, ' ').trim(), year = ym[2], rest = ym[3] || '';
+  var seasonM = title.match(/\bS(\d{1,2})\b/) || title.match(/Season\s*(\d+)/i);
+  var season = seasonM ? 'Season ' + parseInt(seasonM[1], 10) : '';
+  var typeM = String(tail || '').match(/\b(Movie|Series|Drama|Anime)\b/);
+  var isSeries = !!season || (typeM && typeM[1] !== 'Movie');
+  var langM = String(tail || '').match(/\[([^\]]+)\]/);
+  var langs = langM ? langM[1].split(/[–—&,-]/).map(function (x) { return x.trim(); }).filter(Boolean) : [];
+  return {
+    name: name, year: year, age: idx / 1000, dateText: '', langs: langs,
+    season: season, chapter: '', type: isSeries ? 'series' : 'movie',
+    pinned: /PINNED/.test(tail || ''),
+    poster: /^https?:\/\//i.test(src || '') ? src.replace(/&amp;/g, '&') : '',
+    listedDate: new Date().toISOString().slice(0, 10),
+    sitePos: idx, seq: idx
+  };
+}
+function parseFrontSection(html, catalogId) {
+  var pat = SECTION_PATTERNS[catalogId];
+  if (!pat) return [];
+  var heads = headingPositions(html);
+  var start = -1, end = html.length;
+  for (var i = 0; i < heads.length; i++) {
+    if (start < 0 && pat.test(heads[i].text)) { start = heads[i].index; continue; }
+    if (start >= 0 && heads[i].index > start) { end = heads[i].index; break; }
+  }
+  if (start < 0) return [];
+  var slice = html.slice(start, end);
+  var items = [], seen = {};
+  var imgRe = /<img\b[^>]*>/gi, m;
+  while ((m = imgRe.exec(slice)) !== null) {
+    var tag = m[0];
+    function attr(n) {
+      var a = tag.match(new RegExp(n + '\\s*=\\s*"([^"]*)"', 'i')) ||
+              tag.match(new RegExp(n + "\\s*=\\s*'([^']*)'", 'i'));
+      return a ? a[1] : '';
+    }
+    var alt = attr('alt');
+    if (!/\(\d{4}\)/.test(alt)) continue;
+    var src = attr('data-src') || attr('data-lazy-src') || attr('src');
+    var tail = stripTags(slice.slice(m.index, m.index + 600));
+    var it = parseFrontCard(alt, src, tail, items.length);
+    if (!it || !it.name) continue;
+    var k = (it.name + '|' + it.year + '|' + it.season).toLowerCase();
+    if (seen[k]) continue;
+    seen[k] = 1;
+    items.push(it);
+  }
+  return items;
+}
+async function frontSectionItems(catalogId) {
+  for (var i = 0; i < FRONT_URLS.length; i++) {
+    try {
+      var r = await fetch(FRONT_URLS[i], { headers: { Accept: 'text/html' } });
+      if (!r.ok) continue;
+      var html = await r.text();
+      if (/just a moment|challenges\.cloudflare/i.test(html.slice(0, 2000))) continue;
+      var items = parseFrontSection(html, catalogId);
+      if (items.length >= 3) return items;
+    } catch (e) {}
+  }
+  return [];
+}
+
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
@@ -431,9 +536,13 @@ async function getCatalog(args) {
   var extra = args.extra || {};
   var search = args.search || extra.search;
   var page = parseInt(args.pageToken, 10) || Math.floor((args.skip || extra.skip || 0) / 20) + 1;
+  // Real front-page section first (boss order 2026-12-26); listing-
+  // built section only as fallback when the shop front page cannot
+  // be fetched/parsed from this network.
+  var front = await frontSectionItems(catalogId);
   if (search) {
-    // Search within the first listing pages of this category (info only).
-    var found = await catalogItems(catalogId, 1, 1);
+    // Search within the section (info only).
+    var found = front.length ? front : await catalogItems(catalogId, 1, 1);
     var q = String(search).toLowerCase();
     var hits = found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
     await enrich(hits);
@@ -441,7 +550,8 @@ async function getCatalog(args) {
   }
   // Site pagination is JS-only (server returns page 1 for /page/N/),
   // so each row is the current listing page (~28 titles); no next token.
-  var items = (await catalogItems(catalogId, 1, 1)).slice(0, CATALOGS[catalogId].limit || 30);
+  var items = (front.length ? front : await catalogItems(catalogId, 1, 1))
+    .slice(0, CATALOGS[catalogId].limit || 30);
   await enrich(items);
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
 }
