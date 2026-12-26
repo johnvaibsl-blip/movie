@@ -1,4 +1,4 @@
-// Aviora v2.17.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.18.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -432,7 +432,7 @@ function toMeta(it, label) {
   if (it.tmdbDate) bits.push('released ' + it.tmdbDate);
   if (!it.digitalDate) bits.push('listed ' + it.listedDate);
   return {
-    id: 'info:' + (it.name + '-' + it.year + '-' + it.season + '-' + it.chapter)
+    id: 'info:' + (it.name + '-' + it.year + '-' + it.season + '-' + it.chapter + '-' + it.type + '-' + it.langs.join('-'))
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
     type: it.type === 'series' ? 'tv' : 'movie',
     name: grouped ? it.name : it.name + (it.season ? ' ' + it.season : '') + (it.chapter ? ' ' + it.chapter : ''),
@@ -674,11 +674,20 @@ async function digitalDateOf(id, today) {
     return us || all[0] || '';
   } catch (e) { return ''; }
 }
-async function digitalItems() {
+var _digitalCache = {};
+async function digitalItems(need) {
+  need = need || 20;
+  // Homepage chunk stays the last-30-days digital releases; deeper
+  // show-more pages widen the window so the row can keep going.
+  var windowDays = need <= 40 ? 30 : need <= 100 ? 90 : need <= 250 ? 180 : 365;
+  var ck = windowDays + '|' + need;
+  if (_digitalCache[ck]) return _digitalCache[ck];
   var today = new Date().toISOString().slice(0, 10);
-  var from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-  var cutoff = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
-  var pages = await Promise.all([1, 2].map(async function (pg) {
+  var from = new Date(Date.now() - windowDays * 86400000).toISOString().slice(0, 10);
+  var cutoff = new Date(Date.now() - (windowDays + 15) * 86400000).toISOString().slice(0, 10);
+  var pageCount = Math.min(20, Math.ceil(need / 12) + 1);
+  var pageNums = []; for (var pn = 1; pn <= pageCount; pn++) pageNums.push(pn);
+  var pages = await Promise.all(pageNums.map(async function (pg) {
     try {
       var r = await fetch(tmdbUrl('/discover/movie', {
         include_adult: 'false', language: 'en-US', page: String(pg),
@@ -691,7 +700,7 @@ async function digitalItems() {
       return d.results || [];
     } catch (e) { return []; }
   }));
-  var cand = pages[0].concat(pages[1]);
+  var cand = [].concat.apply([], pages);
   var items = [];
   for (var i = 0; i < cand.length; i += 12) {
     await Promise.all(cand.slice(i, i + 12).map(async function (x) {
@@ -714,8 +723,11 @@ async function digitalItems() {
   items.sort(function (a, b) {
     return a.digitalDate < b.digitalDate ? 1 : a.digitalDate > b.digitalDate ? -1 : b.votes - a.votes;
   });
-  return items.slice(0, 20);
+  items = items.slice(0, need);
+  _digitalCache[ck] = items;
+  return items;
 }
+var _canonical = {};
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
@@ -723,61 +735,94 @@ async function getCatalog(args) {
   if (!CATALOGS[catalogId]) catalogId = 'recently-updated';
   var extra = args.extra || {};
   var search = args.search || extra.search;
-  var page = parseInt(args.pageToken, 10) || Math.floor((args.skip || extra.skip || 0) / 20) + 1;
-  // v2.17.0: Recently Updated is the website front page exactly
-  // (boss order 2026-12-26), read from the apibymks.com mirrors of
-  // the same front page. movielinkbd.shop itself is never fetched:
-  // in the app sandbox that fetch hung (Cloudflare) and emptied
-  // every row (v2.12.0/v2.12.1). The mirror fetch is never awaited
-  // alone either - it races in parallel and is used only if it has
-  // settled by the time the listing fallback is ready, so the row
-  // can never hang or come back empty; other rows warm the cache.
+  // Homepage shows the first 20; show-more keeps asking with a
+  // growing skip and must get the NEXT titles, unlimited, for as
+  // long as the site has them (boss order 2026-12-26). Before
+  // v2.18.0 skip was ignored, so every page returned the same
+  // first 20 and the app deduped them into one short row.
+  var skip = parseInt(args.skip != null ? args.skip : extra.skip, 10) || 0;
+  if (!skip && args.pageToken) skip = parseInt(args.pageToken, 10) || 0;
+  if (skip < 0) skip = 0;
+  var CHUNK = 20;
+  var need = skip + CHUNK;
   frontItems();
   if (search) {
-    // Search within the section (info only).
     var found;
-    if (CATALOGS[catalogId].digital) found = await digitalItems();
+    if (CATALOGS[catalogId].digital) found = await digitalItems(60);
     else if (catalogId === 'recently-updated') {
-      var fbFound = await catalogItems(catalogId, 1, 1);
+      var fbFound = await catalogItems(catalogId, 1, 2);
       found = (_frontState.items && _frontState.items.length)
-        ? _frontState.items : fbFound;
-    } else found = await catalogItems(catalogId, 1, 1);
+        ? _frontState.items.concat(fbFound) : fbFound;
+    } else found = await catalogItems(catalogId, 1, 3);
     var q = String(search).toLowerCase();
-    var hits = groupSeasons(found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; })).slice(0, 30);
+    var hits = groupSeasons(found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; })).slice(skip, skip + 30);
     if (!CATALOGS[catalogId].digital) await enrich(hits);
-    return { metas: hits.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
+    return { metas: hits.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }),
+             nextPageToken: hits.length === 30 ? String(skip + 30) : undefined };
   }
-  // Pagination is ?pg=N (verified 2026-12-26; /page/N/ returns page
-  // 1). Every row is exactly 20 (boss correction 2026-12-26);
-  // other rows fetch 2 listing pages so season grouping still
-  // leaves 20, newest first.
-  var limit = CATALOGS[catalogId].limit || 30;
+  var grouped = [];
   if (catalogId === 'recently-updated') {
-    // Front page exactly as the website shows it, site order
-    // preserved (pinned first). The listing fallback is built and
-    // enriched first - that is also the grace window for the
-    // parallel front fetch. Front settled in time -> front row;
-    // front hung/blocked/failed -> fallback row, never empty.
+    // Front page exactly first (site order), then the listing merge
+    // continues the row beyond the front rail for show-more.
+    var pages = Math.min(12, 1 + Math.floor(need / 40));
     var fbItems = [];
-    try { fbItems = await catalogItems(catalogId, 1, 1); } catch (e) { fbItems = []; }
-    var fbRow = groupSeasons(fbItems).slice(0, limit);
-    try { await enrich(fbRow); } catch (e) {}
+    try { fbItems = await catalogItems(catalogId, 1, pages); } catch (e) { fbItems = []; }
     if (_frontState.items && _frontState.items.length >= 20) {
-      var frontRow = groupSeasons(_frontState.items.slice()).slice(0, limit);
-      try { await enrich(frontRow); } catch (e) {}
-      return { metas: frontRow.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
+      var frontKeys = {};
+      _frontState.items.forEach(function (it) { frontKeys[it.name.toLowerCase()] = 1; });
+      grouped = groupSeasons(_frontState.items.slice().concat(
+        fbItems.filter(function (it) { return !frontKeys[it.name.toLowerCase()]; })));
+    } else {
+      // Front hung/blocked: fallback row, never empty. Enriching
+      // the first chunk doubles as the grace window on first load;
+      // if the front settles during it, prefer the front row.
+      var fbRow = groupSeasons(fbItems);
+      if (skip === 0) {
+        try { await enrich(fbRow.slice(0, CHUNK)); } catch (e) {}
+        if (_frontState.items && _frontState.items.length >= 20) {
+          var fk = {};
+          _frontState.items.forEach(function (it) { fk[it.name.toLowerCase()] = 1; });
+          grouped = groupSeasons(_frontState.items.slice().concat(
+            fbItems.filter(function (it) { return !fk[it.name.toLowerCase()]; })));
+        } else grouped = fbRow;
+      } else grouped = fbRow;
     }
-    return { metas: fbRow.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
+  } else if (CATALOGS[catalogId].digital) {
+    try { grouped = await digitalItems(need + CHUNK); } catch (e) { grouped = []; }
+  } else {
+    // Fetch enough listing pages (?pg=N) that grouping/filtering
+    // still leaves skip+20 titles; deeper show-more = more pages.
+    var lp = Math.min(30, Math.max(CATALOGS[catalogId].pages || 1, Math.ceil(need / 12) + 1));
+    var items = [];
+    try { items = await catalogItems(catalogId, 1, lp); } catch (e) { items = []; }
+    grouped = groupSeasons(items);
+    // Still short (heavy filtering): pull more pages once.
+    if (grouped.length < need && lp < 30) {
+      try {
+        items = await catalogItems(catalogId, 1, Math.min(30, lp + 6));
+        grouped = groupSeasons(items);
+      } catch (e) {}
+    }
   }
-  var items = [];
-  try {
-    items = CATALOGS[catalogId].digital
-      ? await digitalItems()
-      : await catalogItems(catalogId, 1, CATALOGS[catalogId].pages || 1);
-  } catch (e) { items = []; }
-  items = groupSeasons(items).slice(0, limit);
-  if (!CATALOGS[catalogId].digital) { try { await enrich(items); } catch (e) {} }
-  return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
+  // Canonical order per row for this session: deeper fetches can
+  // reshuffle ties / candidate pools, which made show-more repeat
+  // titles from earlier chunks. Existing order is kept, genuinely
+  // new titles append after it, so chunks never overlap.
+  if (!_canonical[catalogId]) _canonical[catalogId] = [];
+  var canon = _canonical[catalogId], canonKeys = {};
+  canon.forEach(function (it) { canonKeys[(it.name + '|' + it.year).toLowerCase()] = 1; });
+  grouped.forEach(function (it) {
+    var k = (it.name + '|' + it.year).toLowerCase();
+    if (!canonKeys[k]) { canonKeys[k] = 1; canon.push(it); }
+  });
+  grouped = canon;
+  var chunk = grouped.slice(skip, skip + CHUNK);
+  if (!CATALOGS[catalogId].digital) { try { await enrich(chunk); } catch (e) {} }
+  return {
+    metas: chunk.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }),
+    nextPageToken: grouped.length > skip + chunk.length || chunk.length === CHUNK
+      ? String(skip + chunk.length) : undefined
+  };
 }
 async function getStreams() { return []; }
 module.exports = { getCatalog: getCatalog, getStreams: getStreams };

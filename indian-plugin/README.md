@@ -1,6 +1,7 @@
 # Aviora (VyseTV plugin)
 
-Five rows of exactly 20 each, in this order: Recently Updated,
+Five rows, homepage first 20 each and show-more unlimited
+(next 20 per page, for as long as the site has titles), in this order: Recently Updated,
 Hindi Movie and Series, Bangla Movie and Series, South Indian
 Dubbed Movie and Series, Digital Released (20 each).
 Recently Updated is the MovieLink website front page exactly:
