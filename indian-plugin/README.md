@@ -1,13 +1,20 @@
 # Aviora (VyseTV plugin)
 
-Five rows of exactly 20 each, in this order: Recently Updated (top 20 newest uploads),
+Five rows of exactly 20 each, in this order: Recently Updated,
 Hindi Movie and Series, Bangla Movie and Series, South Indian
 Dubbed Movie and Series, Digital Released (20 each).
-The first four rows are built from MovieLink BD (movielink.one) homepage and
-category listing pages, filtered by the site's language tags:
-Recently Updated is the newest uploads across every category
-(English, Hindi, Bangla and South Indian all mixed exactly as
-the website shows them, dubbed titles kept as the site shows them), Hindi is titles
+Recently Updated is the MovieLink website front page exactly:
+the cards under its "Recently Updated" heading, in site display
+order (pinned first, as the site shows them), first 20 after
+season grouping. The shop front page sits behind a Cloudflare
+challenge for plugin fetches, so the same front page is read
+from its apibymks.com mirrors; that fetch races in parallel and
+is never awaited alone, so if it hangs or fails the row falls
+back to the newest uploads across every category from
+movielink.one listings instead of coming back empty.
+The Hindi, Bangla and South Indian Dubbed rows are built from
+MovieLink BD (movielink.one) homepage and category listing
+pages, filtered by the site's language tags: Hindi is titles
 whose first audio-language tag is Hindi (South Indian dubbed and
 English-track foreign titles excluded), Bangla is titles whose
 first audio-language tag is Bengali/Bangla, South Indian Dubbed is

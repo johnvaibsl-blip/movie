@@ -1,4 +1,4 @@
-// Aviora v2.16.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.17.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -375,23 +375,32 @@ async function tmdbMatch(it) {
   if (_tmdbCache[ck]) { var c = _tmdbCache[ck]; for (var k in c) it[k] = c[k]; return; }
   try {
     var kind = it.type === 'series' ? 'tv' : 'movie';
-    var qs = ['query=' + encodeURIComponent(it.name), 'include_adult=false'];
-    // Series listing year is the season year, not first-air year: no year filter for tv.
-    if (it.year && kind === 'movie') qs.push('year=' + it.year);
-    var headers = { Accept: 'application/json' };
-    if (TMDB_API_KEY.indexOf('eyJ') === 0) headers.Authorization = 'Bearer ' + TMDB_API_KEY;
-    else qs.unshift('api_key=' + encodeURIComponent(TMDB_API_KEY));
-    var r = await fetch('https://api.themoviedb.org/3/search/' + kind + '?' + qs.join('&'), { headers: headers });
-    if (!r.ok) return;
-    var data = await r.json();
-    var want = normTitle(it.name);
-    var cands = (data.results || []).filter(function (x) {
-      var titles = [x.title, x.name, x.original_title, x.original_name].filter(Boolean);
-      if (!titles.some(function (t) { return normTitle(t) === want; })) return false;
-      var y = String(x.release_date || x.first_air_date || '').slice(0, 4);
-      if (kind === 'movie' && it.year && y !== it.year) return false;
-      return !!x.poster_path;
-    });
+    // Front-page titles can carry a site prefix ("AOT - Aakasamlo
+    // Oka Tara"): display name stays exactly as the site shows it,
+    // but the strict TMDB match may use the part after " - ".
+    var names = [it.name];
+    var dash = it.name.indexOf(' - ');
+    if (dash > 0) names.push(it.name.slice(dash + 3).trim());
+    var cands = [];
+    for (var ni = 0; ni < names.length && !cands.length; ni++) {
+      var qs = ['query=' + encodeURIComponent(names[ni]), 'include_adult=false'];
+      // Series listing year is the season year, not first-air year: no year filter for tv.
+      if (it.year && kind === 'movie') qs.push('year=' + it.year);
+      var headers = { Accept: 'application/json' };
+      if (TMDB_API_KEY.indexOf('eyJ') === 0) headers.Authorization = 'Bearer ' + TMDB_API_KEY;
+      else qs.unshift('api_key=' + encodeURIComponent(TMDB_API_KEY));
+      var r = await fetch('https://api.themoviedb.org/3/search/' + kind + '?' + qs.join('&'), { headers: headers });
+      if (!r.ok) continue;
+      var data = await r.json();
+      var want = normTitle(names[ni]);
+      cands = (data.results || []).filter(function (x) {
+        var titles = [x.title, x.name, x.original_title, x.original_name].filter(Boolean);
+        if (!titles.some(function (t) { return normTitle(t) === want; })) return false;
+        var y = String(x.release_date || x.first_air_date || '').slice(0, 4);
+        if (kind === 'movie' && it.year && y !== it.year) return false;
+        return !!x.poster_path;
+      });
+    }
     if (!cands.length) return; // no strict match -> no poster/info
     cands.sort(function (a, b) { return (b.vote_count || 0) - (a.vote_count || 0); });
     var best = cands[0];
@@ -513,6 +522,110 @@ async function catalogItems(catalogId, page, pagesToFetch) {
   return sortItems(items, cat.sort);
 }
 
+// Recently Updated = the website front page exactly (boss order
+// 2026-12-26): the cards under the front page's "Recently Updated"
+// heading, in site display order (pinned cards first, as the site
+// shows them), NOT a category merge. movielinkbd.shop itself sits
+// behind a Cloudflare challenge for this fetch (v2.12: awaiting it
+// emptied every row), so the same front page is read from its
+// apibymks.com mirrors, which serve the identical page (verified
+// 2026-12-26: all three hosts byte-identical, 30 Recently Updated
+// cards, rails matching the shop front page). The front fetch is
+// NEVER awaited on its own: it races in parallel and the row only
+// uses it if it has settled by the time the listing fallback is
+// ready, so a hung/blocked front fetch can never empty the row -
+// the fallback (newest uploads across categories) shows instead,
+// and a late front result is cached for the next call. No href is
+// extracted; title/year/season/language/age/poster image only.
+var FRONT_HOSTS = [
+  'h4tvc8.apibymks.com', 'hdp2cw.apibymks.com', 'gfwjay.apibymks.com'
+];
+var _frontPromise = null, _frontState = { settled: false, items: null };
+function parseFront(html) {
+  var start = html.indexOf('>Recently Updated</h1>');
+  if (start < 0) return null;
+  var end = html.indexOf('UPCOMING / RELEASE SOON', start);
+  var sec = (end > start ? html.slice(start, end) : html.slice(start))
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ');
+  var chunks = sec.split(/<img\b/i).slice(1);
+  var items = [], seen = {};
+  chunks.forEach(function (chunk) {
+    var altM = chunk.match(/\balt="([^"]+)"/i);
+    if (!altM) return;
+    var alt = altM[1].replace(/&#039;|&rsquo;/g, "'").replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ').trim();
+    var ym = alt.match(/^(.*?)\s*\((\d{4})\)\s*(.*)$/);
+    if (!ym) return;
+    var name = ym[1].trim(), year = ym[2], rest = ym[3] || '';
+    var seasonM = rest.match(/\bS(\d{1,2})\b/);
+    var season = seasonM ? 'Season ' + parseInt(seasonM[1], 10) : '';
+    var key = (name + '|' + year + '|' + season).toLowerCase();
+    if (!name || seen[key]) return;
+    seen[key] = 1;
+    var text = stripTags(chunk).replace(/&ndash;/g, '-');
+    var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var typeLine = '';
+    lines.forEach(function (l) {
+      if (/^(Movie|Series|Drama|Anime)$/.test(l) && !typeLine) typeLine = l;
+    });
+    var isSeries = !!season || /^(Series|Drama|Anime)$/.test(typeLine);
+    var langs = [];
+    var dualM = text.match(/\[(Hindi|Bangla|Bengali|English|Tamil|Telugu|Malayalam|Kannada|Korean|Japanese|Chinese)\s*-\s*(Hindi|Bangla|Bengali|English|Tamil|Telugu|Malayalam|Kannada|Korean|Japanese|Chinese)\]/);
+    if (dualM) langs = [dualM[1] + ' & ' + dualM[2]];
+    else {
+      var singleM = text.match(/\b(Hindi|Bangla|Bengali|English|Tamil|Telugu|Malayalam|Kannada|Korean|Japanese|Chinese)( Dubbed)?\s+(Movie|Series|Drama|Anime)\b/);
+      if (singleM) langs = [singleM[1] + (singleM[2] || '')];
+    }
+    var age = 0, dateText = '';
+    var ageM = text.match(/(\d+)\s*(minutes?|hours?|days?)\s+ago/i);
+    if (ageM) {
+      var n = parseInt(ageM[1], 10);
+      age = /^minute/i.test(ageM[2]) ? n / 1440 : /^hour/i.test(ageM[2]) ? n / 24 : n;
+      dateText = ageM[0];
+    } else if (/yesterday/i.test(text)) { age = 1; dateText = 'Yesterday'; }
+    var posterM = chunk.match(/\bdata-src="(https?:\/\/[^"]+)"/i);
+    var listed = new Date(Date.now() - age * 86400000);
+    items.push({
+      name: name, year: year, age: age, dateText: dateText, langs: langs,
+      season: season, chapter: '',
+      type: isSeries ? 'series' : 'movie',
+      pinned: /PINNED/.test(chunk),
+      poster: posterM ? posterM[1].replace(/&amp;/g, '&') : '',
+      listedDate: listed.toISOString().slice(0, 10),
+      seq: items.length
+    });
+  });
+  return items.length >= 20 ? items : null;
+}
+function frontItems() {
+  if (_frontPromise) return _frontPromise;
+  _frontPromise = new Promise(function (resolve) {
+    var done = false, fails = 0;
+    function fail() {
+      if (done) return;
+      fails++;
+      if (fails >= FRONT_HOSTS.length) { done = true; resolve(null); }
+    }
+    FRONT_HOSTS.forEach(function (host) {
+      fetch('https://' + host + '/', { headers: { Accept: 'text/html' } })
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (t) {
+          var items = t ? parseFront(t) : null;
+          if (items) { if (!done) { done = true; resolve(items); } }
+          else fail();
+        })
+        .catch(fail);
+    });
+  });
+  _frontPromise.then(function (v) {
+    _frontState.settled = true;
+    _frontState.items = v;
+    if (!v) { _frontPromise = null; _frontState.settled = false; }
+  });
+  return _frontPromise;
+}
+
 // Boss order 2026-12-26: seasons of one series = ONE card (e.g.
 // Mismatch S1/S2/S3), season info inside the card description.
 // Input is newest-first; the kept card is the newest season upload.
@@ -611,17 +724,24 @@ async function getCatalog(args) {
   var extra = args.extra || {};
   var search = args.search || extra.search;
   var page = parseInt(args.pageToken, 10) || Math.floor((args.skip || extra.skip || 0) / 20) + 1;
-  // v2.13.0: NO movielinkbd.shop front-page fetch. In the app sandbox
-  // that fetch hung (Cloudflare) and, with no setTimeout guarantee,
-  // the timeout race could not rescue it — every row showed nothing
-  // (v2.12.0/v2.12.1). Rows are built from the movielink.one listing
-  // sections only, the path that showed in-app (v2.10/v2.11), with
-  // section order = site display/upload order.
+  // v2.17.0: Recently Updated is the website front page exactly
+  // (boss order 2026-12-26), read from the apibymks.com mirrors of
+  // the same front page. movielinkbd.shop itself is never fetched:
+  // in the app sandbox that fetch hung (Cloudflare) and emptied
+  // every row (v2.12.0/v2.12.1). The mirror fetch is never awaited
+  // alone either - it races in parallel and is used only if it has
+  // settled by the time the listing fallback is ready, so the row
+  // can never hang or come back empty; other rows warm the cache.
+  frontItems();
   if (search) {
     // Search within the section (info only).
-    var found = CATALOGS[catalogId].digital
-      ? await digitalItems()
-      : await catalogItems(catalogId, 1, 1);
+    var found;
+    if (CATALOGS[catalogId].digital) found = await digitalItems();
+    else if (catalogId === 'recently-updated') {
+      var fbFound = await catalogItems(catalogId, 1, 1);
+      found = (_frontState.items && _frontState.items.length)
+        ? _frontState.items : fbFound;
+    } else found = await catalogItems(catalogId, 1, 1);
     var q = String(search).toLowerCase();
     var hits = groupSeasons(found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; })).slice(0, 30);
     if (!CATALOGS[catalogId].digital) await enrich(hits);
@@ -631,19 +751,31 @@ async function getCatalog(args) {
   // 1). Every row is exactly 20 (boss correction 2026-12-26);
   // other rows fetch 2 listing pages so season grouping still
   // leaves 20, newest first.
+  var limit = CATALOGS[catalogId].limit || 30;
+  if (catalogId === 'recently-updated') {
+    // Front page exactly as the website shows it, site order
+    // preserved (pinned first). The listing fallback is built and
+    // enriched first - that is also the grace window for the
+    // parallel front fetch. Front settled in time -> front row;
+    // front hung/blocked/failed -> fallback row, never empty.
+    var fbItems = [];
+    try { fbItems = await catalogItems(catalogId, 1, 1); } catch (e) { fbItems = []; }
+    var fbRow = groupSeasons(fbItems).slice(0, limit);
+    try { await enrich(fbRow); } catch (e) {}
+    if (_frontState.items && _frontState.items.length >= 20) {
+      var frontRow = groupSeasons(_frontState.items.slice()).slice(0, limit);
+      try { await enrich(frontRow); } catch (e) {}
+      return { metas: frontRow.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
+    }
+    return { metas: fbRow.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
+  }
   var items = [];
   try {
     items = CATALOGS[catalogId].digital
       ? await digitalItems()
       : await catalogItems(catalogId, 1, CATALOGS[catalogId].pages || 1);
   } catch (e) { items = []; }
-  var limit = CATALOGS[catalogId].limit || 30;
-  var row = groupSeasons(items).slice(0, limit);
-  // Recently Updated (boss clarification 2026-12-26): English,
-  // Hindi, Bangla, South Indian - everything mixed exactly as the
-  // website shows it, site display order, newest first. No language
-  // is dropped, separated, or forced in.
-  items = row;
+  items = groupSeasons(items).slice(0, limit);
   if (!CATALOGS[catalogId].digital) { try { await enrich(items); } catch (e) {} }
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
 }
