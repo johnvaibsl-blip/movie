@@ -3,8 +3,8 @@
   "scrapers": [
     {
       "id": "aviora-indian-movies",
-      "name": "Indian",
-      "version": "2.8.0",
+      "name": "Indian Movies",
+      "version": "2.9.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -23,7 +23,7 @@
       "catalogs": [
         {
           "id": "indian-movies",
-          "name": "Movies",
+          "name": "Indian Movies",
           "type": "movie",
           "extra": [
             {
@@ -36,8 +36,8 @@
     },
     {
       "id": "aviora-indian-series",
-      "name": "Indian",
-      "version": "2.8.0",
+      "name": "Indian Series",
+      "version": "2.9.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -56,8 +56,8 @@
       "catalogs": [
         {
           "id": "indian-series",
-          "name": "Series",
-          "type": "movie",
+          "name": "Indian Series",
+          "type": "tv",
           "extra": [
             {
               "name": "search",
@@ -70,7 +70,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.8.0",
+      "version": "2.9.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -96,8 +96,8 @@
     },
     {
       "id": "aviora-hollywood-movies",
-      "name": "Hollywood",
-      "version": "2.8.0",
+      "name": "Hollywood Movies",
+      "version": "2.9.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -110,7 +110,7 @@
       "catalogs": [
         {
           "id": "hollywood-movies",
-          "name": "Movies",
+          "name": "Hollywood Movies",
           "type": "movie",
           "extra": [
             {
@@ -123,8 +123,8 @@
     },
     {
       "id": "aviora-hollywood-series",
-      "name": "Hollywood",
-      "version": "2.8.0",
+      "name": "Hollywood Series",
+      "version": "2.9.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -137,8 +137,8 @@
       "catalogs": [
         {
           "id": "hollywood-series",
-          "name": "Series",
-          "type": "movie",
+          "name": "Hollywood Series",
+          "type": "tv",
           "extra": [
             {
               "name": "search",
