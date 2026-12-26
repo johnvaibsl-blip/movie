@@ -2,77 +2,9 @@
   "name": "Aviora",
   "scrapers": [
     {
-      "id": "aviora-latest",
-      "name": "Latest & Airing",
-      "version": "2.4.2",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "hi",
-        "ta",
-        "te",
-        "ml",
-        "kn",
-        "bn",
-        "mr",
-        "pa"
-      ],
-      "catalogs": [
-        {
-          "id": "latest-releases",
-          "name": "Now",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-ott-theatre",
-      "name": "OTT & Theatre",
-      "version": "2.4.2",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "hi",
-        "ta",
-        "te",
-        "ml",
-        "kn",
-        "bn",
-        "mr",
-        "pa"
-      ],
-      "catalogs": [
-        {
-          "id": "ott-theatre",
-          "name": "OTT & Theatre Releases",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
       "id": "aviora-indian-movies",
       "name": "Indian",
-      "version": "2.4.2",
+      "version": "2.8.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -85,7 +17,6 @@
         "te",
         "ml",
         "kn",
-        "bn",
         "mr",
         "pa"
       ],
@@ -106,7 +37,7 @@
     {
       "id": "aviora-indian-series",
       "name": "Indian",
-      "version": "2.4.2",
+      "version": "2.8.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -119,7 +50,6 @@
         "te",
         "ml",
         "kn",
-        "bn",
         "mr",
         "pa"
       ],
@@ -127,7 +57,7 @@
         {
           "id": "indian-series",
           "name": "Series",
-          "type": "tv",
+          "type": "movie",
           "extra": [
             {
               "name": "search",
@@ -140,7 +70,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.4.2",
+      "version": "2.8.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -148,19 +78,66 @@
       ],
       "enabled": true,
       "contentLanguage": [
-        "hi",
-        "ta",
-        "te",
-        "ml",
-        "kn",
-        "bn",
-        "mr",
-        "pa"
+        "bn"
       ],
       "catalogs": [
         {
           "id": "bangla",
-          "name": "Movies & Series",
+          "name": "Bangla",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-hollywood-movies",
+      "name": "Hollywood",
+      "version": "2.8.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "en"
+      ],
+      "catalogs": [
+        {
+          "id": "hollywood-movies",
+          "name": "Movies",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-hollywood-series",
+      "name": "Hollywood",
+      "version": "2.8.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "en"
+      ],
+      "catalogs": [
+        {
+          "id": "hollywood-series",
+          "name": "Series",
           "type": "movie",
           "extra": [
             {
