@@ -1,4 +1,4 @@
-// Aviora v2.13.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.13.1 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -110,11 +110,21 @@ var SOUTH_PATHS = [
   ['/web-series-hd/', true], ['/', true]
 ];
 var SOUTH_LANGS = ['Tamil', 'Telugu', 'Malayalam', 'Kannada'];
-var RECENT_PATHS = [['/', false], ['/web-series-hd/', false]];
+// v2.13.1: filtering restored to the site's own. The v2.12.1 path
+// trim (homepage + web-series only) broke Recently Updated: titles
+// whose newest upload sits on a category page never entered the row,
+// so Bangla content (e.g. Mismatch S1-S3, Vishakha) vanished from
+// Recently Updated even though the site's rail carries it. The site
+// filters Recently Updated as newest uploads across EVERY category,
+// so all three mixed rows read ALL_PATHS again (the v2.11 filtering
+// that showed in-app), then sort by upload age with site display
+// order breaking ties. Recently Updated keeps dubbed titles, as the
+// site's rail mirrors latest uploads as-is; the other rows drop
+// foreign-dubbed titles.
 var CATALOGS = {
-  'recently-updated':     { label: 'Recently Updated',       paths: RECENT_PATHS, type: null,     langs: null,        rule: null,     limit: 20, keepDubbed: true },
-  'new-popular-movies':   { label: 'New and Popular Movie',  paths: RECENT_PATHS, type: 'movie',  langs: null,        rule: null,     sort: 'popular' },
-  'series-tv-shows':      { label: 'Series and TV Show',     paths: RECENT_PATHS, type: 'series', langs: null,        rule: null },
+  'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS, type: null,     langs: null,        rule: null,     limit: 20, keepDubbed: true },
+  'new-popular-movies':   { label: 'New and Popular Movie',  paths: ALL_PATHS, type: 'movie',  langs: null,        rule: null,     },
+  'series-tv-shows':      { label: 'Series and TV Show',     paths: ALL_PATHS, type: 'series', langs: null,        rule: null },
   'south-indian':         { label: 'South Indian',           paths: SOUTH_PATHS, type: null,     langs: SOUTH_LANGS, rule: 'south' }
 };
 // Back-compat ids from earlier rows -> nearest section, same source.
@@ -276,13 +286,9 @@ function sortItems(items, mode) {
   return items.sort(function (a, b) {
     var pa = (a.sitePos === undefined ? 1e9 : a.sitePos);
     var pb = (b.sitePos === undefined ? 1e9 : b.sitePos);
-    if (mode === 'popular') {
-      // New and Popular: Featured/pinned first in site display
-      // order, then the rest newest-upload first.
-      return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
-        (a.pinned && b.pinned ? (pa - pb || (a.seq || 0) - (b.seq || 0))
-                              : (a.age - b.age || pa - pb || (a.seq || 0) - (b.seq || 0)));
-    }
+    // Every row newest first (boss order 2026-12-26), Bangla
+    // included: upload age decides, pinned/Featured cards do not
+    // jump the queue.
     return a.age - b.age || pa - pb || (a.seq || 0) - (b.seq || 0);
   });
 }
@@ -469,7 +475,31 @@ async function getCatalog(args) {
   // so each row is the current listing page (~28 titles); no next token.
   var items = [];
   try { items = await catalogItems(catalogId, 1, 1); } catch (e) { items = []; }
-  items = items.slice(0, CATALOGS[catalogId].limit || 30);
+  var limit = CATALOGS[catalogId].limit || 30;
+  var row = items.slice(0, limit);
+  if (catalogId === 'recently-updated') {
+    // Boss order 2026-12-26: bring Bangla in by the site's language
+    // tag. Bangla content carries Bengali as its FIRST audio-language
+    // tag ([Bengali], [Bengali & Hindi]); a Bengali dub track on an
+    // Indian title ([Hindi & Bengali]) is not Bangla content. The
+    // site's bottom language tags filter exactly on that tag, so the
+    // row must never lose Bangla: keep at least the 3 newest
+    // Bengali-first uploads inside the 20, in upload order.
+    var banglaFirst = function (it) { return /Bangla|Bengali/.test(it.langs[0] || ''); };
+    var inRow = row.filter(banglaFirst).length;
+    if (inRow < 3) {
+      var missing = items.filter(function (it) {
+        return banglaFirst(it) && row.indexOf(it) < 0;
+      }).slice(0, 3 - inRow);
+      missing.forEach(function (it) {
+        for (var i = row.length - 1; i >= 0; i--) {
+          if (!banglaFirst(row[i])) { row[i] = it; break; }
+        }
+      });
+      row = sortItems(row);
+    }
+  }
+  items = row;
   try { await enrich(items); } catch (e) {}
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
 }

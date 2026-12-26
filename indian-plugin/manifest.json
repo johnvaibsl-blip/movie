@@ -3,8 +3,8 @@
   "scrapers": [
     {
       "id": "aviora-recently-updated",
-      "name": "Recently Updated",
-      "version": "2.13.0",
+      "name": "Aviora",
+      "version": "2.13.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -36,8 +36,8 @@
     },
     {
       "id": "aviora-new-popular-movies",
-      "name": "New and Popular Movies",
-      "version": "2.13.0",
+      "name": "Aviora",
+      "version": "2.13.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -69,8 +69,8 @@
     },
     {
       "id": "aviora-series-tv-shows",
-      "name": "Series and TV Shows",
-      "version": "2.13.0",
+      "name": "Aviora",
+      "version": "2.13.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -102,8 +102,8 @@
     },
     {
       "id": "aviora-south-indian",
-      "name": "South Indian",
-      "version": "2.13.0",
+      "name": "Aviora",
+      "version": "2.13.1",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
