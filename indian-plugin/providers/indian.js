@@ -1,4 +1,4 @@
-// Aviora v2.9.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.10.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -33,6 +33,16 @@ var HOLLYWOOD_PATHS = [
   ['/dual-audio-movies-series/', true],
   ['/web-series-hd/', true], ['/', true]
 ];
+// Hollywood Series row was thin (8 in test, 6 shown in app): the English
+// category page carries movies only, so series also come from the other
+// foreign categories (Korean dramas, animation, horror, MCU), still
+// English-tag filtered so only foreign OTT lands in the row.
+var HOLLYWOOD_SERIES_PATHS = HOLLYWOOD_PATHS.concat([
+  ['/korean-movies-dramas/', true],
+  ['/animation-movies-series/', true],
+  ['/horror-movies-series/', true],
+  ['/mcu-collection/', true]
+]);
 // MovieLink categories (checked 2026-12-26): ANIMATION, HINDI, HINDI DUB,
 // ENGLISH, BANGLA, BANGLA DUB, DUAL AUDIO, TAMIL, TELUGU, MALAYALAM,
 // KANNADA, KOREAN, MCU, HORROR, WEB SERIES. No OTT category: OTT releases
@@ -57,7 +67,7 @@ var CATALOGS = {
   'indian-series':    { label: 'Indian Series',   paths: INDIAN_PATHS,    type: 'series', langs: INDIAN_LANGS, rule: 'indian' },
   'bangla':           { label: 'Bangla',          paths: [['/bangla-movies-series/', false], ['/web-series-hd/', true], ['/', true]], type: null, langs: ['Bangla', 'Bengali'], rule: 'bangla' },
   'hollywood-movies': { label: 'Hollywood Movie', paths: HOLLYWOOD_PATHS, type: 'movie',  langs: ['English'], rule: 'hollywood' },
-  'hollywood-series': { label: 'Hollywood Series',paths: HOLLYWOOD_PATHS, type: 'series', langs: ['English'], rule: 'hollywood' }
+  'hollywood-series': { label: 'Hollywood Series',paths: HOLLYWOOD_SERIES_PATHS, type: 'series', langs: ['English'], rule: 'hollywood' }
 };
 // Back-compat ids from v2.6 rows -> same info source, no TMDB.
 var ALIASES = {
@@ -80,7 +90,8 @@ function listingAgeDays(text) {
   text = text.trim().toLowerCase();
   if (text === 'just now') return 0;
   if (text === 'yesterday') return 1;
-  var m = text.match(/^(\d+)h ago$/); if (m) return parseInt(m[1], 10) / 24;
+  var m = text.match(/^(\d+)\s*(?:m|min|mins|minute|minutes) ago$/); if (m) return parseInt(m[1], 10) / 1440;
+  m = text.match(/^(\d+)h ago$/); if (m) return parseInt(m[1], 10) / 24;
   m = text.match(/^(\d+)d ago$/); if (m) return parseInt(m[1], 10);
   var d = new Date(text);
   if (!isNaN(d.getTime())) return Math.max(0, (Date.now() - d.getTime()) / 86400000);
@@ -134,9 +145,41 @@ function parseListing(html) {
     var name = (ym ? ym[1] : sm[1]).replace(/\s+/g, ' ').trim();
     var year = ym ? ym[2] : '';
     var rest = (ym ? ym[3] : sm[3]) || '';
-    var langM = rest.match(/\[([^\]]+)\]/g) || [];
-    var langs = langM.map(function (x) { return x.replace(/[\[\]]/g, ''); })
-      .filter(function (x) { return !/episode|complete/i.test(x); });
+    // Listing text truncates long titles, cutting language tags mid-word
+    // ("[Hindi & Engl...") and even dropping the closing bracket, which
+    // hid foreign series from the Hollywood row. Expand truncated
+    // language names back to the full word; if the tag is lost entirely,
+    // recover it from the poster img alt text (full untruncated title).
+    function extractLangs(s) {
+      var m = String(s || '').match(/\[([^\]]+?)(?:\]|\.\.\.|$)/g) || [];
+      return m.map(function (x) {
+        return x.replace(/[\[\]]/g, '')
+          .replace(/\bEng[a-z]*\.?/gi, 'English')
+          .replace(/\bHin[a-z]*\.?/gi, 'Hindi')
+          .replace(/\bBen[a-z]*\.?/gi, 'Bengali')
+          .replace(/\bBan[a-z]*\.?/gi, 'Bengali')
+          .replace(/\bKor[a-z]*\.?/gi, 'Korean')
+          .replace(/\bTam[a-z]*\.?/gi, 'Tamil')
+          .replace(/\bTel[a-z]*\.?/gi, 'Telugu')
+          .replace(/\bMal[a-z]*\.?/gi, 'Malayalam')
+          .replace(/\bKan[a-z]*\.?/gi, 'Kannada')
+          .replace(/\bMar[a-z]*\.?/gi, 'Marathi')
+          .replace(/\bPun[a-z]*\.?/gi, 'Punjabi')
+          .replace(/\.{2,}/g, '').trim();
+      }).filter(function (x) {
+        return x && !/episode|complete/i.test(x) && !/^(all|episodes?)$/i.test(x);
+      });
+    }
+    var langs = extractLangs(rest);
+    var hasLangWord = langs.some(function (l) {
+      return /English|Hindi|Bengali|Korean|Tamil|Telugu|Malayalam|Kannada|Marathi|Punjabi/.test(l);
+    });
+    if (!hasLangWord) {
+      var altPrefix = normKey(name + (year ? ' (' + year + ')' : ''));
+      for (var ak in posters) {
+        if (ak.indexOf(altPrefix) === 0) { langs = extractLangs(ak); if (langs.length) break; }
+      }
+    }
     var seasonM = (line).match(/Season\s*\d+/i);
     var chapterM = rest.match(/Chapter\s*\d+/i);
     var isSeries = !!(seasonM || chapterM || /all episodes/i.test(rest));
@@ -160,17 +203,14 @@ function parseListing(html) {
   }
   return out;
 }
-// Current/recent-year titles first, then listing recency; old archive
-// re-listings sink below fresh releases.
+// Sorted by MovieLink's current upload order in every row (boss order
+// 2026-12-26): whatever was uploaded last on the site comes first,
+// by listing date — not by release date. Same-age ties keep the
+// site's own listing order (first-seen order across merged pages).
 function sortItems(items) {
-  var thisYear = new Date().getFullYear();
-  function grp(it) {
-    var recent = it.age <= 21;
-    var y = parseInt(it.year, 10);
-    var fresh = !it.year || y >= thisYear - 1;
-    return recent && fresh ? 0 : (y === thisYear ? 1 : (recent ? 2 : 3));
-  }
-  return items.sort(function (a, b) { return grp(a) - grp(b) || a.age - b.age; });
+  return items.sort(function (a, b) {
+    return a.age - b.age || (a.seq || 0) - (b.seq || 0);
+  });
 }
 function pageUrl(path, page) {
   if (page <= 1) return BASE + path;
@@ -246,6 +286,7 @@ function toMeta(it, label) {
   if (it.season) bits.push(it.season);
   if (it.chapter) bits.push(it.chapter);
   if (it.langs.length) bits.push(it.langs.join(' & '));
+  if (it.tmdbDate) bits.push('released ' + it.tmdbDate);
   bits.push('listed ' + it.listedDate);
   return {
     id: 'info:' + (it.name + '-' + it.year + '-' + it.season + '-' + it.chapter)
@@ -254,8 +295,15 @@ function toMeta(it, label) {
     name: it.name + (it.season ? ' ' + it.season : '') + (it.chapter ? ' ' + it.chapter : ''),
     description: (it.overview ? it.overview + '\n' : '') +
       'Release info only (no play link): ' + bits.join(' · '),
-    releaseInfo: (it.tmdbDate ? it.tmdbDate.slice(0, 4) : it.year) || undefined,
-    released: it.tmdbDate ? it.tmdbDate + 'T00:00:00.000Z' : it.listedDate + 'T00:00:00.000Z',
+    // Row order follows the site's upload order (boss order
+    // 2026-12-26), so `released` carries the listing date for every
+    // type — the app must not re-sort by TMDB release/first-air date
+    // and push fresh uploads behind old titles. The real TMDB release
+    // date stays in the description; releaseInfo keeps the year.
+    releaseInfo: (it.type === 'series'
+      ? (it.year || (it.tmdbDate ? it.tmdbDate.slice(0, 4) : ''))
+      : (it.tmdbDate ? it.tmdbDate.slice(0, 4) : it.year)) || undefined,
+    released: it.listedDate + 'T00:00:00.000Z',
     poster: it.tmdbPoster || undefined,
     background: it.background || it.tmdbPoster || undefined,
     genres: it.genres || undefined,
@@ -293,7 +341,7 @@ async function catalogItems(catalogId, page, pagesToFetch) {
         if (!langOk) return;
       }
       var k = (it.name + '|' + it.year + '|' + it.season + '|' + it.chapter).toLowerCase();
-      if (!seen[k]) { seen[k] = it; items.push(it); }
+      if (!seen[k]) { it.seq = items.length; seen[k] = it; items.push(it); }
       else if (!seen[k].poster && it.poster) seen[k].poster = it.poster;
     });
   });

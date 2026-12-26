@@ -4,7 +4,7 @@
     {
       "id": "aviora-indian-movies",
       "name": "Indian Movies",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -37,7 +37,7 @@
     {
       "id": "aviora-indian-series",
       "name": "Indian Series",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -70,7 +70,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -97,7 +97,7 @@
     {
       "id": "aviora-hollywood-movies",
       "name": "Hollywood Movies",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -124,7 +124,7 @@
     {
       "id": "aviora-hollywood-series",
       "name": "Hollywood Series",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
