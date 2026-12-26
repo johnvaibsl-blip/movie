@@ -1,4 +1,4 @@
-// Aviora v2.12.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.12.1 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -12,6 +12,23 @@
 // row (homepage + web-series listing, language-filtered). Listing date = date it appeared on the
 // site, not the official release date; description says "listed".
 var BASE = 'https://movielink.one';
+// v2.12.1: app showed nothing — a row made ~75 requests (2 front
+// fetches + 13 listings + 30x2 TMDB) and the app catalog call timed
+// out before fallback could run. Every fetch now has a hard timeout,
+// front/listing/TMDB results are cached across rows, fallback paths
+// are trimmed, and TMDB detail calls are dropped (search result
+// already carries poster/overview/rating/date).
+function fetchT(url, opts, ms) {
+  var fp;
+  try { fp = fetch(url, opts); } catch (e) { return Promise.reject(e); }
+  fp = Promise.resolve(fp);
+  fp.catch(function () {});
+  if (typeof setTimeout !== 'function') return fp;
+  return Promise.race([fp, new Promise(function (_, rej) {
+    setTimeout(function () { rej(new Error('timeout')); }, ms || 4000);
+  })]);
+}
+var _listingCache = {}, _frontCache = null, _tmdbCache = {};
 // Boss order 2026-12-26: every title matched against TMDB (IMDb data via
 // TMDB external ids) so poster/thumbnail + info match the title.
 // MovieLink supplies title + listing date; TMDB supplies poster/overview/
@@ -103,10 +120,11 @@ var SOUTH_PATHS = [
   ['/web-series-hd/', true], ['/', true]
 ];
 var SOUTH_LANGS = ['Tamil', 'Telugu', 'Malayalam', 'Kannada'];
+var RECENT_PATHS = [['/', false], ['/web-series-hd/', false]];
 var CATALOGS = {
-  'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS,   type: null,     langs: null,        rule: null,     limit: 20, keepDubbed: true },
-  'new-popular-movies':   { label: 'New and Popular Movie',  paths: ALL_PATHS,   type: 'movie',  langs: null,        rule: null,     sort: 'popular' },
-  'series-tv-shows':      { label: 'Series and TV Show',     paths: ALL_PATHS,   type: 'series', langs: null,        rule: null },
+  'recently-updated':     { label: 'Recently Updated',       paths: RECENT_PATHS, type: null,     langs: null,        rule: null,     limit: 20, keepDubbed: true },
+  'new-popular-movies':   { label: 'New and Popular Movie',  paths: RECENT_PATHS, type: 'movie',  langs: null,        rule: null,     sort: 'popular' },
+  'series-tv-shows':      { label: 'Series and TV Show',     paths: RECENT_PATHS, type: 'series', langs: null,        rule: null },
   'south-indian':         { label: 'South Indian',           paths: SOUTH_PATHS, type: null,     langs: SOUTH_LANGS, rule: 'south' }
 };
 // Back-compat ids from earlier rows -> nearest section, same source.
@@ -283,11 +301,16 @@ function pageUrl(path, page) {
   return BASE + path + 'page/' + page + '/';
 }
 async function fetchListing(path, page) {
-  try {
-    var r = await fetch(pageUrl(path, page), { headers: { Accept: 'text/html' } });
-    if (!r.ok) return [];
-    return parseListing(await r.text());
-  } catch (e) { return []; }
+  var url = pageUrl(path, page);
+  if (_listingCache[url]) return _listingCache[url];
+  _listingCache[url] = (async function () {
+    try {
+      var r = await fetchT(url, { headers: { Accept: 'text/html' } }, 5000);
+      if (!r.ok) return [];
+      return parseListing(await r.text());
+    } catch (e) { return []; }
+  })();
+  return _listingCache[url];
 }
 function normTitle(s) {
   return normKey(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -299,6 +322,8 @@ function normTitle(s) {
 // (overview, genres, runtime, release date, rating, IMDb id) all come
 // from the matched TMDB/IMDb record.
 async function tmdbMatch(it) {
+  var ck = it.type + '|' + it.name.toLowerCase() + '|' + it.year;
+  if (_tmdbCache[ck]) { var c = _tmdbCache[ck]; for (var k in c) it[k] = c[k]; return; }
   try {
     var kind = it.type === 'series' ? 'tv' : 'movie';
     var qs = ['query=' + encodeURIComponent(it.name), 'include_adult=false'];
@@ -307,7 +332,7 @@ async function tmdbMatch(it) {
     var headers = { Accept: 'application/json' };
     if (TMDB_API_KEY.indexOf('eyJ') === 0) headers.Authorization = 'Bearer ' + TMDB_API_KEY;
     else qs.unshift('api_key=' + encodeURIComponent(TMDB_API_KEY));
-    var r = await fetch('https://api.themoviedb.org/3/search/' + kind + '?' + qs.join('&'), { headers: headers });
+    var r = await fetchT('https://api.themoviedb.org/3/search/' + kind + '?' + qs.join('&'), { headers: headers }, 4000);
     if (!r.ok) return;
     var data = await r.json();
     var want = normTitle(it.name);
@@ -327,20 +352,7 @@ async function tmdbMatch(it) {
     if (best.overview) it.overview = best.overview;
     if (best.vote_average) it.rating = String(best.vote_average.toFixed(1));
     it.tmdbDate = best.release_date || best.first_air_date || '';
-    try {
-      var q2 = ['append_to_response=external_ids'];
-      if (TMDB_API_KEY.indexOf('eyJ') !== 0) q2.unshift('api_key=' + encodeURIComponent(TMDB_API_KEY));
-      var r2 = await fetch('https://api.themoviedb.org/3/' + kind + '/' + best.id + '?' + q2.join('&'), { headers: headers });
-      if (r2.ok) {
-        var d = await r2.json();
-        if (d.external_ids && d.external_ids.imdb_id) it.imdbId = d.external_ids.imdb_id;
-        if (d.genres && d.genres.length) it.genres = d.genres.map(function (g) { return g.name; });
-        var rt = d.runtime || (d.episode_run_time && d.episode_run_time[0]);
-        if (rt) it.runtime = rt + ' min';
-        if (d.overview) it.overview = d.overview;
-        it.tmdbDate = d.release_date || d.first_air_date || it.tmdbDate;
-      }
-    } catch (e) {}
+    _tmdbCache[ck] = { tmdbId: it.tmdbId, tmdbPoster: it.tmdbPoster, background: it.background, overview: it.overview, rating: it.rating, tmdbDate: it.tmdbDate };
   } catch (e) {}
 }
 async function enrich(items) {
@@ -442,7 +454,7 @@ async function catalogItems(catalogId, page, pagesToFetch) {
 // page, take its cards (poster img alt = full title line, image URL
 // only — never the surrounding href) until the next section heading.
 // Card order is the site's own section order, preserved as-is.
-var FRONT_URLS = ['https://movielinkbd.shop/', 'https://new.movielinkbd.workers.dev/'];
+var FRONT_URLS = ['https://movielinkbd.shop/']; // mirror dropped v2.12.1: extra sequential fetch only added latency
 var SECTION_PATTERNS = {
   'recently-updated': /recently\s+updated/i,
   'new-popular-movies': /new\s*(?:and|&)\s*popular\s*movies/i,
@@ -514,18 +526,29 @@ function parseFrontSection(html, catalogId) {
   }
   return items;
 }
+async function frontHtml() {
+  if (_frontCache) return _frontCache;
+  _frontCache = (async function () {
+    for (var i = 0; i < FRONT_URLS.length; i++) {
+      try {
+        var r = await fetchT(FRONT_URLS[i], { headers: { Accept: 'text/html' } }, 3000);
+        if (!r.ok) continue;
+        var html = await r.text();
+        if (/just a moment|challenges\.cloudflare/i.test(html.slice(0, 2000))) continue;
+        if (html.length > 5000) return html;
+      } catch (e) {}
+    }
+    return '';
+  })();
+  return _frontCache;
+}
 async function frontSectionItems(catalogId) {
-  for (var i = 0; i < FRONT_URLS.length; i++) {
-    try {
-      var r = await fetch(FRONT_URLS[i], { headers: { Accept: 'text/html' } });
-      if (!r.ok) continue;
-      var html = await r.text();
-      if (/just a moment|challenges\.cloudflare/i.test(html.slice(0, 2000))) continue;
-      var items = parseFrontSection(html, catalogId);
-      if (items.length >= 3) return items;
-    } catch (e) {}
-  }
-  return [];
+  try {
+    var html = await frontHtml();
+    if (!html) return [];
+    var items = parseFrontSection(html, catalogId);
+    return items.length >= 3 ? items : [];
+  } catch (e) { return []; }
 }
 
 async function getCatalog(args) {
@@ -550,9 +573,10 @@ async function getCatalog(args) {
   }
   // Site pagination is JS-only (server returns page 1 for /page/N/),
   // so each row is the current listing page (~28 titles); no next token.
-  var items = (front.length ? front : await catalogItems(catalogId, 1, 1))
-    .slice(0, CATALOGS[catalogId].limit || 30);
-  await enrich(items);
+  var items = front.length ? front : [];
+  if (!items.length) { try { items = await catalogItems(catalogId, 1, 1); } catch (e) { items = []; } }
+  items = items.slice(0, CATALOGS[catalogId].limit || 30);
+  try { await enrich(items); } catch (e) {}
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
 }
 async function getStreams() { return []; }
