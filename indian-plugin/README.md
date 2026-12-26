@@ -1,8 +1,8 @@
 # Aviora (VyseTV plugin)
 
-Four rows, in this order: Recently Updated (top 20 newest uploads),
+Four rows of exactly 20 each, in this order: Recently Updated (top 20 newest uploads),
 Hindi Movie and Series, Bangla Movie and Series, South Indian
-Dubbed Movie and Series (up to 60 each, 3 listing pages via ?pg=N).
+Dubbed Movie and Series (20 each).
 Rows are built from MovieLink BD (movielink.one) homepage and
 category listing pages, filtered by the site's language tags:
 Recently Updated is the newest uploads across every category

@@ -1,4 +1,4 @@
-// Aviora v2.15.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.15.1 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -163,9 +163,9 @@ var OTT_PATHS = [['/web-series-hd/', false]];
 // Aviora prefix.
 var CATALOGS = {
   'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS, type: null, langs: null,        rule: null,        limit: 20, keepDubbed: true },
-  'hindi':                { label: 'Hindi',                  paths: HINDI_PATHS, type: null, langs: ['Hindi'],  rule: 'hindi',     strictRule: true, limit: 60, pages: 4 },
-  'bangla':               { label: 'Bangla',                 paths: BANGLA_PATHS, type: null, langs: ['Bengali'], rule: 'bangla', strictRule: true, limit: 60, pages: 4 },
-  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true, limit: 60, pages: 4 }
+  'hindi':                { label: 'Hindi',                  paths: HINDI_PATHS, type: null, langs: ['Hindi'],  rule: 'hindi',     strictRule: true, limit: 20, pages: 2 },
+  'bangla':               { label: 'Bangla',                 paths: BANGLA_PATHS, type: null, langs: ['Bengali'], rule: 'bangla', strictRule: true, limit: 20, pages: 2 },
+  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true, limit: 20, pages: 2 }
 };
 // Back-compat ids from earlier rows -> nearest section, same source.
 var ALIASES = {
@@ -542,8 +542,9 @@ async function getCatalog(args) {
     return { metas: hits.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
   }
   // Pagination is ?pg=N (verified 2026-12-26; /page/N/ returns page
-  // 1). Recently Updated stays 20 (boss order); the other rows fetch
-  // 3 listing pages and carry up to 60, newest first.
+  // 1). Every row is exactly 20 (boss correction 2026-12-26);
+  // other rows fetch 2 listing pages so season grouping still
+  // leaves 20, newest first.
   var items = [];
   try { items = await catalogItems(catalogId, 1, CATALOGS[catalogId].pages || 1); } catch (e) { items = []; }
   var limit = CATALOGS[catalogId].limit || 30;
