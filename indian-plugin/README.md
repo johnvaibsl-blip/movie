@@ -1,9 +1,9 @@
 # Aviora (VyseTV plugin)
 
-Four rows of exactly 20 each, in this order: Recently Updated (top 20 newest uploads),
+Five rows of exactly 20 each, in this order: Recently Updated (top 20 newest uploads),
 Hindi Movie and Series, Bangla Movie and Series, South Indian
-Dubbed Movie and Series (20 each).
-Rows are built from MovieLink BD (movielink.one) homepage and
+Dubbed Movie and Series, Digital Released (20 each).
+The first four rows are built from MovieLink BD (movielink.one) homepage and
 category listing pages, filtered by the site's language tags:
 Recently Updated is the newest uploads across every category
 (English, Hindi, Bangla and South Indian all mixed exactly as
@@ -12,9 +12,21 @@ whose first audio-language tag is Hindi (South Indian dubbed and
 English-track foreign titles excluded), Bangla is titles whose
 first audio-language tag is Bengali/Bangla, South Indian Dubbed is
 titles carrying a Tamil/Telugu/Malayalam/Kannada tag. Every row is
-newest first by upload age. Every title is strictly matched (exact
+newest first by upload age. Seasons of one series are grouped into
+one card. Every title is strictly matched (exact
 title + year) against TMDB; poster, overview, release date and
 rating come from that match. No strict match = no poster.
+
+Digital Released comes from TMDB (MovieLink carries no
+digital-release marker): discover movies with release type 4
+(Digital) whose digital release falls in the last 30 days,
+vote_count >= 20, popularity order, 2 pages of candidates; each
+candidate's real digital date is read from
+/movie/{id}/release_dates (type 4; US date when past, else the
+earliest past type-4 date), titles whose digital date is older
+than 45 days drop out, and the row is the 20 newest digital
+release dates first, with poster/overview/rating from TMDB.
+
 No play/download links; `getStreams` returns `[]`.
 
 ## Install

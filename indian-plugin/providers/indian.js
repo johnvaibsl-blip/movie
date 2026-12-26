@@ -1,4 +1,4 @@
-// Aviora v2.15.1 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.16.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -165,7 +165,17 @@ var CATALOGS = {
   'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS, type: null, langs: null,        rule: null,        limit: 20, keepDubbed: true },
   'hindi':                { label: 'Hindi',                  paths: HINDI_PATHS, type: null, langs: ['Hindi'],  rule: 'hindi',     strictRule: true, limit: 20, pages: 2 },
   'bangla':               { label: 'Bangla',                 paths: BANGLA_PATHS, type: null, langs: ['Bengali'], rule: 'bangla', strictRule: true, limit: 20, pages: 2 },
-  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true, limit: 20, pages: 2 }
+  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true, limit: 20, pages: 2 },
+  // Digital Released (boss order 2026-12-26): MovieLink carries no
+  // digital-release marker, so this row comes from TMDB: discover
+  // movies with release type 4 (Digital) whose digital release falls
+  // in the last 30 days, vote_count >= 20, popularity order, 2 pages
+  // of candidates; each candidate's real digital date is read from
+  // /movie/{id}/release_dates (type 4; US date when past, else the
+  // earliest past type-4 date), titles whose digital date is older
+  // than 45 days drop out, and the row is the 20 newest digital
+  // release dates first. Info only, getStreams stays [].
+  'digital-released':     { label: 'Digital Released',       paths: [], type: null, langs: null, rule: null, digital: true, keepDubbed: true, limit: 20 }
 };
 // Back-compat ids from earlier rows -> nearest section, same source.
 var ALIASES = {
@@ -180,7 +190,9 @@ var ALIASES = {
   'indian-series': 'hindi',
   'indian-release-info': 'hindi',
   'hindi-dubbed': 'hindi',
-  'bangla-release-info': 'bangla'
+  'bangla-release-info': 'bangla',
+  'digital-release': 'digital-released',
+  'ott': 'digital-released'
 };
 function stripTags(html) {
   return html
@@ -407,8 +419,9 @@ function toMeta(it, label) {
   else if (it.season) bits.push(it.season);
   if (it.chapter) bits.push(it.chapter);
   if (it.langs.length) bits.push(it.langs.join(' & '));
+  if (it.digitalDate) bits.push('digital released ' + it.digitalDate);
   if (it.tmdbDate) bits.push('released ' + it.tmdbDate);
-  bits.push('listed ' + it.listedDate);
+  if (!it.digitalDate) bits.push('listed ' + it.listedDate);
   return {
     id: 'info:' + (it.name + '-' + it.year + '-' + it.season + '-' + it.chapter)
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
@@ -519,6 +532,77 @@ function groupSeasons(items) {
   });
   return out;
 }
+function tmdbUrl(path, params) {
+  var qs = [];
+  if (TMDB_API_KEY.indexOf('eyJ') !== 0) qs.push('api_key=' + encodeURIComponent(TMDB_API_KEY));
+  for (var k in params) qs.push(k + '=' + encodeURIComponent(params[k]));
+  return 'https://api.themoviedb.org/3' + path + '?' + qs.join('&');
+}
+function tmdbHeaders() {
+  var h = { Accept: 'application/json' };
+  if (TMDB_API_KEY.indexOf('eyJ') === 0) h.Authorization = 'Bearer ' + TMDB_API_KEY;
+  return h;
+}
+async function digitalDateOf(id, today) {
+  try {
+    var r = await fetch(tmdbUrl('/movie/' + id + '/release_dates', {}), { headers: tmdbHeaders() });
+    if (!r.ok) return '';
+    var data = await r.json(), us = '', all = [];
+    (data.results || []).forEach(function (c) {
+      (c.release_dates || []).forEach(function (e) {
+        if (e.type !== 4) return;
+        var d = String(e.release_date || '').slice(0, 10);
+        if (!d || d > today) return;
+        all.push(d);
+        if (c.iso_3166_1 === 'US') us = d;
+      });
+    });
+    all.sort();
+    return us || all[0] || '';
+  } catch (e) { return ''; }
+}
+async function digitalItems() {
+  var today = new Date().toISOString().slice(0, 10);
+  var from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  var cutoff = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+  var pages = await Promise.all([1, 2].map(async function (pg) {
+    try {
+      var r = await fetch(tmdbUrl('/discover/movie', {
+        include_adult: 'false', language: 'en-US', page: String(pg),
+        with_release_type: '4', 'release_date.gte': from,
+        'release_date.lte': today, sort_by: 'popularity.desc',
+        'vote_count.gte': '20'
+      }), { headers: tmdbHeaders() });
+      if (!r.ok) return [];
+      var d = await r.json();
+      return d.results || [];
+    } catch (e) { return []; }
+  }));
+  var cand = pages[0].concat(pages[1]);
+  var items = [];
+  for (var i = 0; i < cand.length; i += 12) {
+    await Promise.all(cand.slice(i, i + 12).map(async function (x) {
+      var dig = await digitalDateOf(x.id, today);
+      if (!dig || dig < cutoff) return;
+      items.push({
+        name: x.title || x.original_title || '', year: String(x.release_date || '').slice(0, 4),
+        age: Math.max(0, (Date.now() - new Date(dig).getTime()) / 86400000),
+        dateText: dig, langs: [], season: '', chapter: '', type: 'movie',
+        pinned: false, poster: '', listedDate: dig, digitalDate: dig,
+        tmdbId: x.id,
+        tmdbPoster: x.poster_path ? 'https://image.tmdb.org/t/p/w500' + x.poster_path : undefined,
+        background: x.backdrop_path ? 'https://image.tmdb.org/t/p/w780' + x.backdrop_path : undefined,
+        overview: x.overview || undefined,
+        rating: x.vote_average ? String(x.vote_average.toFixed(1)) : undefined,
+        tmdbDate: x.release_date || '', votes: x.vote_count || 0
+      });
+    }));
+  }
+  items.sort(function (a, b) {
+    return a.digitalDate < b.digitalDate ? 1 : a.digitalDate > b.digitalDate ? -1 : b.votes - a.votes;
+  });
+  return items.slice(0, 20);
+}
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
@@ -535,10 +619,12 @@ async function getCatalog(args) {
   // section order = site display/upload order.
   if (search) {
     // Search within the section (info only).
-    var found = await catalogItems(catalogId, 1, 1);
+    var found = CATALOGS[catalogId].digital
+      ? await digitalItems()
+      : await catalogItems(catalogId, 1, 1);
     var q = String(search).toLowerCase();
     var hits = groupSeasons(found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; })).slice(0, 30);
-    await enrich(hits);
+    if (!CATALOGS[catalogId].digital) await enrich(hits);
     return { metas: hits.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
   }
   // Pagination is ?pg=N (verified 2026-12-26; /page/N/ returns page
@@ -546,7 +632,11 @@ async function getCatalog(args) {
   // other rows fetch 2 listing pages so season grouping still
   // leaves 20, newest first.
   var items = [];
-  try { items = await catalogItems(catalogId, 1, CATALOGS[catalogId].pages || 1); } catch (e) { items = []; }
+  try {
+    items = CATALOGS[catalogId].digital
+      ? await digitalItems()
+      : await catalogItems(catalogId, 1, CATALOGS[catalogId].pages || 1);
+  } catch (e) { items = []; }
   var limit = CATALOGS[catalogId].limit || 30;
   var row = groupSeasons(items).slice(0, limit);
   // Recently Updated (boss clarification 2026-12-26): English,
@@ -554,7 +644,7 @@ async function getCatalog(args) {
   // website shows it, site display order, newest first. No language
   // is dropped, separated, or forced in.
   items = row;
-  try { await enrich(items); } catch (e) {}
+  if (!CATALOGS[catalogId].digital) { try { await enrich(items); } catch (e) {} }
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
 }
 async function getStreams() { return []; }

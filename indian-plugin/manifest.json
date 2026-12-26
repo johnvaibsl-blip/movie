@@ -4,7 +4,7 @@
     {
       "id": "aviora-recently-updated",
       "name": "Recently Updated",
-      "version": "2.15.1",
+      "version": "2.16.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -37,7 +37,7 @@
     {
       "id": "aviora-hindi",
       "name": "Hindi",
-      "version": "2.15.1",
+      "version": "2.16.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -64,7 +64,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.15.1",
+      "version": "2.16.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -92,7 +92,7 @@
     {
       "id": "aviora-south-indian-dubbed",
       "name": "South Indian Dubbed",
-      "version": "2.15.1",
+      "version": "2.16.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -110,6 +110,32 @@
         {
           "id": "south-indian-dubbed",
           "name": "Movie and Series",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-digital-released",
+      "name": "Digital",
+      "version": "2.16.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "en"
+      ],
+      "catalogs": [
+        {
+          "id": "digital-released",
+          "name": "Released Movies",
           "type": "movie",
           "extra": [
             {
