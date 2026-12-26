@@ -1,4 +1,4 @@
-// Aviora v2.14.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.15.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -163,20 +163,19 @@ var OTT_PATHS = [['/web-series-hd/', false]];
 // Aviora prefix.
 var CATALOGS = {
   'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS, type: null, langs: null,        rule: null,        limit: 20, keepDubbed: true },
-  'hindi':                { label: 'Hindi',                  paths: HINDI_PATHS, type: null, langs: ['Hindi'],  rule: 'hindi',     strictRule: true },
-  'bangla':               { label: 'Bangla',                 paths: BANGLA_PATHS, type: null, langs: ['Bengali'], rule: 'bangla', strictRule: true },
-  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true },
-  'ott':                  { label: 'OTT',                    paths: OTT_PATHS, type: null,   langs: null,        rule: 'ott' }
+  'hindi':                { label: 'Hindi',                  paths: HINDI_PATHS, type: null, langs: ['Hindi'],  rule: 'hindi',     strictRule: true, limit: 60, pages: 4 },
+  'bangla':               { label: 'Bangla',                 paths: BANGLA_PATHS, type: null, langs: ['Bengali'], rule: 'bangla', strictRule: true, limit: 60, pages: 4 },
+  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true, limit: 60, pages: 4 }
 };
 // Back-compat ids from earlier rows -> nearest section, same source.
 var ALIASES = {
   'latest-releases': 'recently-updated',
   'new-popular-movies': 'recently-updated',
-  'series-tv-shows': 'ott',
+  'series-tv-shows': 'recently-updated',
   'south-indian': 'south-indian-dubbed',
-  'hollywood': 'ott',
-  'hollywood-movies': 'ott',
-  'hollywood-series': 'ott',
+  'hollywood': 'recently-updated',
+  'hollywood-movies': 'recently-updated',
+  'hollywood-series': 'recently-updated',
   'indian-movies': 'hindi',
   'indian-series': 'hindi',
   'indian-release-info': 'hindi',
@@ -336,7 +335,7 @@ function sortItems(items, mode) {
 }
 function pageUrl(path, page) {
   if (page <= 1) return BASE + path;
-  return BASE + path + 'page/' + page + '/';
+  return BASE + path + '?pg=' + page;
 }
 async function fetchListing(path, page) {
   var url = pageUrl(path, page);
@@ -396,14 +395,16 @@ async function tmdbMatch(it) {
 async function enrich(items) {
   // Cap concurrency: 30 parallel TMDB fetches can stall a small app
   // sandbox; batches of 8 keep the row fast without flooding it.
-  for (var i = 0; i < items.length; i += 8) {
-    await Promise.all(items.slice(i, i + 8).map(function (it) { return tmdbMatch(it); }));
+  for (var i = 0; i < items.length; i += 12) {
+    await Promise.all(items.slice(i, i + 12).map(function (it) { return tmdbMatch(it); }));
   }
   return items;
 }
 function toMeta(it, label) {
   var bits = [label];
-  if (it.season) bits.push(it.season);
+  var grouped = it.seasonsList && it.seasonsList.length > 1;
+  if (grouped) bits.push(it.seasonsList.join(', '));
+  else if (it.season) bits.push(it.season);
   if (it.chapter) bits.push(it.chapter);
   if (it.langs.length) bits.push(it.langs.join(' & '));
   if (it.tmdbDate) bits.push('released ' + it.tmdbDate);
@@ -412,7 +413,7 @@ function toMeta(it, label) {
     id: 'info:' + (it.name + '-' + it.year + '-' + it.season + '-' + it.chapter)
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
     type: it.type === 'series' ? 'tv' : 'movie',
-    name: it.name + (it.season ? ' ' + it.season : '') + (it.chapter ? ' ' + it.chapter : ''),
+    name: grouped ? it.name : it.name + (it.season ? ' ' + it.season : '') + (it.chapter ? ' ' + it.chapter : ''),
     description: (it.overview ? it.overview + '\n' : '') +
       'Release info only (no play link): ' + bits.join(' · '),
     // Row order follows the site's upload order (boss order
@@ -438,9 +439,14 @@ async function catalogItems(catalogId, page, pagesToFetch) {
   var cat = CATALOGS[catalogId];
   var reqs = [], reqMeta = [];
   cat.paths.forEach(function (entry) {
-    for (var i = 0; i < pagesToFetch; i++) {
+    // Quantity (boss order 2026-12-26): primary category paths fetch
+    // pages 1..N via ?pg=N; shared paths (homepage/web-series,
+    // requireLang) stay page 1 - their older pages only duplicate
+    // the category listings.
+    var n = entry[1] ? 1 : pagesToFetch;
+    for (var i = 0; i < n; i++) {
       reqs.push(fetchListing(entry[0], page + i));
-      reqMeta.push({ requireLang: entry[1], path: entry[0] });
+      reqMeta.push({ requireLang: entry[1], path: entry[0], page: page + i });
     }
   });
   var lists = await Promise.all(reqs);
@@ -460,7 +466,8 @@ async function catalogItems(catalogId, page, pagesToFetch) {
   var seen = {}, items = [];
   lists.forEach(function (list, li) {
     var requireLang = reqMeta[li].requireLang;
-    list.forEach(function (it) {
+    list.forEach(function (it, idx) {
+      it.seq = (reqMeta[li].page - 1) * 1000 + idx;
       if (cat.type && it.type !== cat.type) return;
       // Foreign dubbed titles belong to no section except Recently
       // Updated, which mirrors the site's latest uploads as-is.
@@ -481,17 +488,37 @@ async function catalogItems(catalogId, page, pagesToFetch) {
       }
       var k = (it.name + '|' + it.year + '|' + it.season + '|' + it.chapter).toLowerCase();
       if (sitePos[k] !== undefined) it.sitePos = sitePos[k];
-      if (!seen[k]) { it.seq = items.length; seen[k] = it; items.push(it); }
+      if (!seen[k]) { seen[k] = it; items.push(it); }
       else {
         if (!seen[k].poster && it.poster) seen[k].poster = it.poster;
         if (it.pinned) seen[k].pinned = true;
         if (it.age < seen[k].age) seen[k].age = it.age;
+        if (it.seq < seen[k].seq) seen[k].seq = it.seq;
       }
     });
   });
   return sortItems(items, cat.sort);
 }
 
+// Boss order 2026-12-26: seasons of one series = ONE card (e.g.
+// Mismatch S1/S2/S3), season info inside the card description.
+// Input is newest-first; the kept card is the newest season upload.
+function groupSeasons(items) {
+  var byKey = {}, out = [];
+  items.forEach(function (it) {
+    var k = it.name.toLowerCase() + '|' + (it.type === 'series' ? '' : it.year);
+    if (!byKey[k]) { byKey[k] = it; it.seasonsList = []; out.push(it); }
+    var g = byKey[k];
+    var tag = it.season || it.chapter;
+    if (tag && g.seasonsList.indexOf(tag) < 0) g.seasonsList.push(tag);
+  });
+  out.forEach(function (g) {
+    g.seasonsList.sort(function (a, b) {
+      return (parseInt(b.replace(/\D+/g, ''), 10) || 0) - (parseInt(a.replace(/\D+/g, ''), 10) || 0);
+    });
+  });
+  return out;
+}
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
@@ -510,16 +537,17 @@ async function getCatalog(args) {
     // Search within the section (info only).
     var found = await catalogItems(catalogId, 1, 1);
     var q = String(search).toLowerCase();
-    var hits = found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
+    var hits = groupSeasons(found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; })).slice(0, 30);
     await enrich(hits);
     return { metas: hits.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
   }
-  // Site pagination is JS-only (server returns page 1 for /page/N/),
-  // so each row is the current listing page (~28 titles); no next token.
+  // Pagination is ?pg=N (verified 2026-12-26; /page/N/ returns page
+  // 1). Recently Updated stays 20 (boss order); the other rows fetch
+  // 3 listing pages and carry up to 60, newest first.
   var items = [];
-  try { items = await catalogItems(catalogId, 1, 1); } catch (e) { items = []; }
+  try { items = await catalogItems(catalogId, 1, CATALOGS[catalogId].pages || 1); } catch (e) { items = []; }
   var limit = CATALOGS[catalogId].limit || 30;
-  var row = items.slice(0, limit);
+  var row = groupSeasons(items).slice(0, limit);
   // Recently Updated (boss clarification 2026-12-26): English,
   // Hindi, Bangla, South Indian - everything mixed exactly as the
   // website shows it, site display order, newest first. No language

@@ -4,7 +4,7 @@
     {
       "id": "aviora-recently-updated",
       "name": "Recently Updated",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -37,7 +37,7 @@
     {
       "id": "aviora-hindi",
       "name": "Hindi",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -64,7 +64,7 @@
     {
       "id": "aviora-bangla",
       "name": "Bangla",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -92,7 +92,7 @@
     {
       "id": "aviora-south-indian-dubbed",
       "name": "South Indian Dubbed",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -109,39 +109,6 @@
       "catalogs": [
         {
           "id": "south-indian-dubbed",
-          "name": "Movie and Series",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-ott",
-      "name": "OTT",
-      "version": "2.14.0",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "hi",
-        "bn",
-        "en",
-        "ta",
-        "te",
-        "ml",
-        "kn"
-      ],
-      "catalogs": [
-        {
-          "id": "ott",
           "name": "Movie and Series",
           "type": "movie",
           "extra": [
