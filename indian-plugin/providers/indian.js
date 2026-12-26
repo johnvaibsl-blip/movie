@@ -1,4 +1,4 @@
-// Aviora v2.13.1 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.14.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -58,10 +58,23 @@ var HOLLYWOOD_SERIES_PATHS = HOLLYWOOD_PATHS.concat([
 // foreign OTT -> Hollywood; Bengali first = Bangladeshi OTT -> Bangla;
 // Indian language without English = Indian OTT -> Indian rows.
 // HINDI DUB / BANGLA DUB (foreign dubbed) are not used.
+function firstLang(langs) {
+  // langs entries are whole tag groups ("Hindi & Bengali"): the first
+  // audio language is the part before the first '&'.
+  return ((langs && langs[0]) || '').split('&')[0].trim();
+}
 function sharedOk(rule, langs) {
   var has = function (w) { return langs.some(function (l) { return l.indexOf(w) >= 0; }); };
-  var first = langs[0] || '';
+  var first = firstLang(langs);
   if (rule === 'hollywood') return has('English');
+  if (rule === 'ott') return true;
+  if (rule === 'hindi') {
+    // Hindi first, and not a South Indian dubbed title (those carry a
+    // Tamil/Telugu/Malayalam/Kannada tag and belong to that row), not
+    // a foreign title with an English track, not Bangla.
+    return first.indexOf('Hindi') >= 0 && !has('English') && !has('Bengali') &&
+      !['Tamil','Telugu','Malayalam','Kannada'].some(function (w) { return has(w); });
+  }
   if (rule === 'bangla') return /Bangla|Bengali/.test(first);
   if (rule === 'indian') {
     return !has('English') && !/Bangla|Bengali/.test(first) &&
@@ -121,25 +134,54 @@ var SOUTH_LANGS = ['Tamil', 'Telugu', 'Malayalam', 'Kannada'];
 // order breaking ties. Recently Updated keeps dubbed titles, as the
 // site's rail mirrors latest uploads as-is; the other rows drop
 // foreign-dubbed titles.
+var BANGLA_PATHS = [
+  ['/bangla-movies-series/', false],
+  ['/dual-audio-movies-series/', true],
+  ['/web-series-hd/', true], ['/', true]
+];
+var HINDI_PATHS = [
+  ['/hindi-movies-series/', false],
+  ['/dual-audio-movies-series/', true],
+  ['/web-series-hd/', true], ['/', true]
+];
+// OTT: the site has no OTT category; OTT releases land in its
+// WEB SERIES listing (checked 2026-12-26), so the OTT row is that
+// listing, newest first, every language.
+var OTT_PATHS = [['/web-series-hd/', false]];
+// v2.14.0 final row list (boss order 2026-12-26): Recently Updated,
+// Hindi Movie and Series, Bangla Movie and Series, South Indian
+// Dubbed Movie and Series, OTT Movie and Series. Filtering by the
+// site's language tag: Hindi = Hindi first (South dubbed and
+// English-track foreign titles excluded), Bangla = Bengali/Bangla
+// first, South Indian Dubbed = Tamil/Telugu/Malayalam/Kannada tag
+// present (the site lists them with their Hindi dub track), OTT =
+// the site's web-series/OTT listing. All newest first.
+// Row headings: VyseTV builds "<scraper name> - <catalog name>"
+// (plugin_catalogs.dart addonCatalog) plus the addon name faint at
+// the right (addon_home.dart CatalogTitle), so each scraper carries
+// its row name head and its catalog the tail - name once, no
+// Aviora prefix.
 var CATALOGS = {
-  'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS, type: null,     langs: null,        rule: null,     limit: 20, keepDubbed: true },
-  'new-popular-movies':   { label: 'New and Popular Movie',  paths: ALL_PATHS, type: 'movie',  langs: null,        rule: null,     },
-  'series-tv-shows':      { label: 'Series and TV Show',     paths: ALL_PATHS, type: 'series', langs: null,        rule: null },
-  'south-indian':         { label: 'South Indian',           paths: SOUTH_PATHS, type: null,     langs: SOUTH_LANGS, rule: 'south' }
+  'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS, type: null, langs: null,        rule: null,        limit: 20, keepDubbed: true },
+  'hindi':                { label: 'Hindi',                  paths: HINDI_PATHS, type: null, langs: ['Hindi'],  rule: 'hindi',     strictRule: true },
+  'bangla':               { label: 'Bangla',                 paths: BANGLA_PATHS, type: null, langs: ['Bengali'], rule: 'bangla', strictRule: true },
+  'south-indian-dubbed':  { label: 'South Indian Dubbed',    paths: SOUTH_PATHS, type: null, langs: SOUTH_LANGS, rule: 'south',    keepDubbed: true },
+  'ott':                  { label: 'OTT',                    paths: OTT_PATHS, type: null,   langs: null,        rule: 'ott' }
 };
 // Back-compat ids from earlier rows -> nearest section, same source.
 var ALIASES = {
   'latest-releases': 'recently-updated',
-  'ott-theatre': 'recently-updated',
-  'airing-now': 'recently-updated',
-  'hindi-dubbed': 'new-popular-movies',
-  'indian-release-info': 'new-popular-movies',
-  'bangla-release-info': 'recently-updated',
-  'indian-movies': 'new-popular-movies',
-  'indian-series': 'series-tv-shows',
-  'bangla': 'recently-updated',
-  'hollywood-movies': 'new-popular-movies',
-  'hollywood-series': 'series-tv-shows'
+  'new-popular-movies': 'recently-updated',
+  'series-tv-shows': 'ott',
+  'south-indian': 'south-indian-dubbed',
+  'hollywood': 'ott',
+  'hollywood-movies': 'ott',
+  'hollywood-series': 'ott',
+  'indian-movies': 'hindi',
+  'indian-series': 'hindi',
+  'indian-release-info': 'hindi',
+  'hindi-dubbed': 'hindi',
+  'bangla-release-info': 'bangla'
 };
 function stripTags(html) {
   return html
@@ -423,6 +465,7 @@ async function catalogItems(catalogId, page, pagesToFetch) {
       // Foreign dubbed titles belong to no section except Recently
       // Updated, which mirrors the site's latest uploads as-is.
       if (!cat.keepDubbed && it.langs.some(function (l) { return /dubbed/i.test(l); })) return;
+      if (cat.strictRule && it.langs.length && !sharedOk(cat.rule, it.langs)) return;
       if (requireLang) {
         if (!sharedOk(cat.rule, it.langs)) return;
       } else if (cat.langs && it.langs.length) {
@@ -430,7 +473,7 @@ async function catalogItems(catalogId, page, pagesToFetch) {
         // Indian titles with a Bengali dub track ([Hindi & Bengali],
         // e.g. Haiwaan) are Indian-row titles, not Bangla ones.
         var langOk = (cat.rule === 'bangla')
-          ? /Bangla|Bengali/.test(it.langs[0] || '')
+          ? /Bangla|Bengali/.test(firstLang(it.langs))
           : it.langs.some(function (l) {
               return cat.langs.some(function (w) { return l.indexOf(w) >= 0; });
             });
@@ -477,28 +520,10 @@ async function getCatalog(args) {
   try { items = await catalogItems(catalogId, 1, 1); } catch (e) { items = []; }
   var limit = CATALOGS[catalogId].limit || 30;
   var row = items.slice(0, limit);
-  if (catalogId === 'recently-updated') {
-    // Boss order 2026-12-26: bring Bangla in by the site's language
-    // tag. Bangla content carries Bengali as its FIRST audio-language
-    // tag ([Bengali], [Bengali & Hindi]); a Bengali dub track on an
-    // Indian title ([Hindi & Bengali]) is not Bangla content. The
-    // site's bottom language tags filter exactly on that tag, so the
-    // row must never lose Bangla: keep at least the 3 newest
-    // Bengali-first uploads inside the 20, in upload order.
-    var banglaFirst = function (it) { return /Bangla|Bengali/.test(it.langs[0] || ''); };
-    var inRow = row.filter(banglaFirst).length;
-    if (inRow < 3) {
-      var missing = items.filter(function (it) {
-        return banglaFirst(it) && row.indexOf(it) < 0;
-      }).slice(0, 3 - inRow);
-      missing.forEach(function (it) {
-        for (var i = row.length - 1; i >= 0; i--) {
-          if (!banglaFirst(row[i])) { row[i] = it; break; }
-        }
-      });
-      row = sortItems(row);
-    }
-  }
+  // Recently Updated (boss clarification 2026-12-26): English,
+  // Hindi, Bangla, South Indian - everything mixed exactly as the
+  // website shows it, site display order, newest first. No language
+  // is dropped, separated, or forced in.
   items = row;
   try { await enrich(items); } catch (e) {}
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };

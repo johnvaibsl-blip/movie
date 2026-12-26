@@ -3,8 +3,8 @@
   "scrapers": [
     {
       "id": "aviora-recently-updated",
-      "name": "Aviora",
-      "version": "2.13.1",
+      "name": "Recently Updated",
+      "version": "2.14.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -23,7 +23,7 @@
       "catalogs": [
         {
           "id": "recently-updated",
-          "name": "Recently Updated",
+          "name": "Movies & Series",
           "type": "movie",
           "extra": [
             {
@@ -35,9 +35,95 @@
       ]
     },
     {
-      "id": "aviora-new-popular-movies",
-      "name": "Aviora",
-      "version": "2.13.1",
+      "id": "aviora-hindi",
+      "name": "Hindi",
+      "version": "2.14.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "hi"
+      ],
+      "catalogs": [
+        {
+          "id": "hindi",
+          "name": "Movie and Series",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-bangla",
+      "name": "Bangla",
+      "version": "2.14.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "bn",
+        "hi"
+      ],
+      "catalogs": [
+        {
+          "id": "bangla",
+          "name": "Movie and Series",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-south-indian-dubbed",
+      "name": "South Indian Dubbed",
+      "version": "2.14.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "ta",
+        "te",
+        "ml",
+        "kn",
+        "hi"
+      ],
+      "catalogs": [
+        {
+          "id": "south-indian-dubbed",
+          "name": "Movie and Series",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-ott",
+      "name": "OTT",
+      "version": "2.14.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -55,71 +141,8 @@
       ],
       "catalogs": [
         {
-          "id": "new-popular-movies",
-          "name": "New and Popular Movies",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-series-tv-shows",
-      "name": "Aviora",
-      "version": "2.13.1",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "hi",
-        "bn",
-        "en",
-        "ta",
-        "te",
-        "ml",
-        "kn"
-      ],
-      "catalogs": [
-        {
-          "id": "series-tv-shows",
-          "name": "Series and TV Shows",
-          "type": "tv",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-south-indian",
-      "name": "Aviora",
-      "version": "2.13.1",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "ta",
-        "te",
-        "ml",
-        "kn"
-      ],
-      "catalogs": [
-        {
-          "id": "south-indian",
-          "name": "South Indian",
+          "id": "ott",
+          "name": "Movie and Series",
           "type": "movie",
           "extra": [
             {
