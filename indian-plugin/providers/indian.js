@@ -1,4 +1,4 @@
-// Aviora v2.12.1 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.13.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -18,17 +18,7 @@ var BASE = 'https://movielink.one';
 // front/listing/TMDB results are cached across rows, fallback paths
 // are trimmed, and TMDB detail calls are dropped (search result
 // already carries poster/overview/rating/date).
-function fetchT(url, opts, ms) {
-  var fp;
-  try { fp = fetch(url, opts); } catch (e) { return Promise.reject(e); }
-  fp = Promise.resolve(fp);
-  fp.catch(function () {});
-  if (typeof setTimeout !== 'function') return fp;
-  return Promise.race([fp, new Promise(function (_, rej) {
-    setTimeout(function () { rej(new Error('timeout')); }, ms || 4000);
-  })]);
-}
-var _listingCache = {}, _frontCache = null, _tmdbCache = {};
+var _listingCache = {}, _tmdbCache = {};
 // Boss order 2026-12-26: every title matched against TMDB (IMDb data via
 // TMDB external ids) so poster/thumbnail + info match the title.
 // MovieLink supplies title + listing date; TMDB supplies poster/overview/
@@ -305,7 +295,7 @@ async function fetchListing(path, page) {
   if (_listingCache[url]) return _listingCache[url];
   _listingCache[url] = (async function () {
     try {
-      var r = await fetchT(url, { headers: { Accept: 'text/html' } }, 5000);
+      var r = await fetch(url, { headers: { Accept: 'text/html' } });
       if (!r.ok) return [];
       return parseListing(await r.text());
     } catch (e) { return []; }
@@ -332,7 +322,7 @@ async function tmdbMatch(it) {
     var headers = { Accept: 'application/json' };
     if (TMDB_API_KEY.indexOf('eyJ') === 0) headers.Authorization = 'Bearer ' + TMDB_API_KEY;
     else qs.unshift('api_key=' + encodeURIComponent(TMDB_API_KEY));
-    var r = await fetchT('https://api.themoviedb.org/3/search/' + kind + '?' + qs.join('&'), { headers: headers }, 4000);
+    var r = await fetch('https://api.themoviedb.org/3/search/' + kind + '?' + qs.join('&'), { headers: headers });
     if (!r.ok) return;
     var data = await r.json();
     var want = normTitle(it.name);
@@ -356,7 +346,11 @@ async function tmdbMatch(it) {
   } catch (e) {}
 }
 async function enrich(items) {
-  await Promise.all(items.map(function (it) { return tmdbMatch(it); }));
+  // Cap concurrency: 30 parallel TMDB fetches can stall a small app
+  // sandbox; batches of 8 keep the row fast without flooding it.
+  for (var i = 0; i < items.length; i += 8) {
+    await Promise.all(items.slice(i, i + 8).map(function (it) { return tmdbMatch(it); }));
+  }
   return items;
 }
 function toMeta(it, label) {
@@ -369,7 +363,7 @@ function toMeta(it, label) {
   return {
     id: 'info:' + (it.name + '-' + it.year + '-' + it.season + '-' + it.chapter)
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
-    type: it.type,
+    type: it.type === 'series' ? 'tv' : 'movie',
     name: it.name + (it.season ? ' ' + it.season : '') + (it.chapter ? ' ' + it.chapter : ''),
     description: (it.overview ? it.overview + '\n' : '') +
       'Release info only (no play link): ' + bits.join(' · '),
@@ -449,108 +443,6 @@ async function catalogItems(catalogId, page, pagesToFetch) {
   return sortItems(items, cat.sort);
 }
 
-// ---- Real front-page sections (movielinkbd.shop) -------------------
-// Heading-anchored: find the section heading text node on the front
-// page, take its cards (poster img alt = full title line, image URL
-// only — never the surrounding href) until the next section heading.
-// Card order is the site's own section order, preserved as-is.
-var FRONT_URLS = ['https://movielinkbd.shop/']; // mirror dropped v2.12.1: extra sequential fetch only added latency
-var SECTION_PATTERNS = {
-  'recently-updated': /recently\s+updated/i,
-  'new-popular-movies': /new\s*(?:and|&)\s*popular\s*movies/i,
-  'series-tv-shows': /series\s*(?:and|&)\s*tv\s*shows/i,
-  'south-indian': /south\s+indian/i
-};
-// Other front-page rails that end a section slice.
-var SECTION_STOP = /top\s*10|upcoming|recently\s+updated|new\s*(?:and|&)\s*popular|series\s*(?:and|&)\s*tv\s*shows|south\s+indian|korean|anime|animation|genres|languages|frequently\s+asked|trending/i;
-function headingPositions(html) {
-  // Short text nodes only (headings), never sentences/FAQ paragraphs.
-  var out = [], re = />([^<>]{3,60})</g, m;
-  while ((m = re.exec(html)) !== null) {
-    var text = m[1].replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-    if (!text || /[.,:;]/.test(text)) continue;
-    if (SECTION_STOP.test(text)) out.push({ text: text, index: m.index });
-  }
-  return out;
-}
-function parseFrontCard(alt, src, tail, idx) {
-  var title = String(alt || '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-  var ym = title.match(/^(.*?)\s*\((\d{4})\)\s*(.*)$/);
-  if (!ym) return null;
-  var name = ym[1].replace(/\s+/g, ' ').trim(), year = ym[2], rest = ym[3] || '';
-  var seasonM = title.match(/\bS(\d{1,2})\b/) || title.match(/Season\s*(\d+)/i);
-  var season = seasonM ? 'Season ' + parseInt(seasonM[1], 10) : '';
-  var typeM = String(tail || '').match(/\b(Movie|Series|Drama|Anime)\b/);
-  var isSeries = !!season || (typeM && typeM[1] !== 'Movie');
-  var langM = String(tail || '').match(/\[([^\]]+)\]/);
-  var langs = langM ? langM[1].split(/[–—&,-]/).map(function (x) { return x.trim(); }).filter(Boolean) : [];
-  return {
-    name: name, year: year, age: idx / 1000, dateText: '', langs: langs,
-    season: season, chapter: '', type: isSeries ? 'series' : 'movie',
-    pinned: /PINNED/.test(tail || ''),
-    poster: /^https?:\/\//i.test(src || '') ? src.replace(/&amp;/g, '&') : '',
-    listedDate: new Date().toISOString().slice(0, 10),
-    sitePos: idx, seq: idx
-  };
-}
-function parseFrontSection(html, catalogId) {
-  var pat = SECTION_PATTERNS[catalogId];
-  if (!pat) return [];
-  var heads = headingPositions(html);
-  var start = -1, end = html.length;
-  for (var i = 0; i < heads.length; i++) {
-    if (start < 0 && pat.test(heads[i].text)) { start = heads[i].index; continue; }
-    if (start >= 0 && heads[i].index > start) { end = heads[i].index; break; }
-  }
-  if (start < 0) return [];
-  var slice = html.slice(start, end);
-  var items = [], seen = {};
-  var imgRe = /<img\b[^>]*>/gi, m;
-  while ((m = imgRe.exec(slice)) !== null) {
-    var tag = m[0];
-    function attr(n) {
-      var a = tag.match(new RegExp(n + '\\s*=\\s*"([^"]*)"', 'i')) ||
-              tag.match(new RegExp(n + "\\s*=\\s*'([^']*)'", 'i'));
-      return a ? a[1] : '';
-    }
-    var alt = attr('alt');
-    if (!/\(\d{4}\)/.test(alt)) continue;
-    var src = attr('data-src') || attr('data-lazy-src') || attr('src');
-    var tail = stripTags(slice.slice(m.index, m.index + 600));
-    var it = parseFrontCard(alt, src, tail, items.length);
-    if (!it || !it.name) continue;
-    var k = (it.name + '|' + it.year + '|' + it.season).toLowerCase();
-    if (seen[k]) continue;
-    seen[k] = 1;
-    items.push(it);
-  }
-  return items;
-}
-async function frontHtml() {
-  if (_frontCache) return _frontCache;
-  _frontCache = (async function () {
-    for (var i = 0; i < FRONT_URLS.length; i++) {
-      try {
-        var r = await fetchT(FRONT_URLS[i], { headers: { Accept: 'text/html' } }, 3000);
-        if (!r.ok) continue;
-        var html = await r.text();
-        if (/just a moment|challenges\.cloudflare/i.test(html.slice(0, 2000))) continue;
-        if (html.length > 5000) return html;
-      } catch (e) {}
-    }
-    return '';
-  })();
-  return _frontCache;
-}
-async function frontSectionItems(catalogId) {
-  try {
-    var html = await frontHtml();
-    if (!html) return [];
-    var items = parseFrontSection(html, catalogId);
-    return items.length >= 3 ? items : [];
-  } catch (e) { return []; }
-}
-
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
@@ -559,13 +451,15 @@ async function getCatalog(args) {
   var extra = args.extra || {};
   var search = args.search || extra.search;
   var page = parseInt(args.pageToken, 10) || Math.floor((args.skip || extra.skip || 0) / 20) + 1;
-  // Real front-page section first (boss order 2026-12-26); listing-
-  // built section only as fallback when the shop front page cannot
-  // be fetched/parsed from this network.
-  var front = await frontSectionItems(catalogId);
+  // v2.13.0: NO movielinkbd.shop front-page fetch. In the app sandbox
+  // that fetch hung (Cloudflare) and, with no setTimeout guarantee,
+  // the timeout race could not rescue it — every row showed nothing
+  // (v2.12.0/v2.12.1). Rows are built from the movielink.one listing
+  // sections only, the path that showed in-app (v2.10/v2.11), with
+  // section order = site display/upload order.
   if (search) {
     // Search within the section (info only).
-    var found = front.length ? front : await catalogItems(catalogId, 1, 1);
+    var found = await catalogItems(catalogId, 1, 1);
     var q = String(search).toLowerCase();
     var hits = found.filter(function (it) { return it.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
     await enrich(hits);
@@ -573,8 +467,8 @@ async function getCatalog(args) {
   }
   // Site pagination is JS-only (server returns page 1 for /page/N/),
   // so each row is the current listing page (~28 titles); no next token.
-  var items = front.length ? front : [];
-  if (!items.length) { try { items = await catalogItems(catalogId, 1, 1); } catch (e) { items = []; } }
+  var items = [];
+  try { items = await catalogItems(catalogId, 1, 1); } catch (e) { items = []; }
   items = items.slice(0, CATALOGS[catalogId].limit || 30);
   try { await enrich(items); } catch (e) {}
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
