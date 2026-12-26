@@ -1,13 +1,13 @@
 # Aviora (VyseTV plugin)
 
-Exactly 5 cards on VyseTV Home: Indian Movies, Indian Series, Bangla,
-Hollywood Movies, Hollywood Series. No separate OTT row — Indian OTT
-releases are combined into the Indian cards, foreign OTT into the
-Hollywood cards, and Bangladeshi OTT into the Bangla card.
+Four sections, in this order: Recently Updated (top 20 newest
+uploads), New and Popular Movies, Series and TV Shows, South Indian.
 Title + listing date from MovieLink BD (movielink.one) homepage and
-category listing pages. Every title is strictly matched (exact title +
-year) against TMDB/IMDb; poster, overview, genres, runtime, release
-date and rating come from that match. No strict match = no poster.
+category listing pages, ordered by the site's upload order (same
+upload time = site display order). Every title is strictly matched
+(exact title + year) against TMDB/IMDb; poster, overview, genres,
+runtime, release date and rating come from that match.
+No strict match = no poster.
 No play/download links; `getStreams` returns `[]`.
 
 ## Install

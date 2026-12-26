@@ -1,4 +1,4 @@
-// Aviora v2.10.0 — VyseTV catalog plugin (scraper-list format).
+// Aviora v2.11.0 — VyseTV catalog plugin (scraper-list format).
 // TMDB removed completely (boss order 2026-12-26). Total catalog / release
 // info now comes from MovieLink BD (movielink.one) homepage + category
 // listing pages — title, listing date, category text and the listing
@@ -60,23 +60,55 @@ function sharedOk(rule, langs) {
     return !has('English') && !/Bangla|Bengali/.test(first) &&
       INDIAN_LANGS.some(function (w) { return has(w); });
   }
+  if (rule === 'south') {
+    return ['Tamil', 'Telugu', 'Malayalam', 'Kannada'].some(function (w) { return has(w); });
+  }
   return false;
 }
+// Boss order 2026-12-26 (later): pick the site's four sections —
+// Recently Updated (top, carry 20), New and Popular Movies, Series
+// and TV Shows, South Indian. movielink.one HTML itself only exposes
+// "Latest Movies & Web Series" with Featured (pinned) cards first and
+// latest uploads after, so the sections are built from listing data:
+// Recently Updated = newest uploads across every category (20),
+// New and Popular Movies = Featured/pinned movies first in site
+// display order, then new movies by upload age, Series and TV Shows
+// = every series by upload order, South Indian = Tamil/Telugu/
+// Malayalam/Kannada by upload order.
+var ALL_PATHS = [
+  ['/', false], ['/web-series-hd/', false],
+  ['/hindi-movies-series/', false], ['/bangla-movies-series/', false],
+  ['/english-hollywood/', false], ['/dual-audio-movies-series/', false],
+  ['/tamil-kollywood/', false], ['/telugu-tollywood/', false],
+  ['/malayalam-movies-hd/', false], ['/kannada-hd/', false],
+  ['/korean-movies-dramas/', false], ['/animation-movies-series/', false],
+  ['/horror-movies-series/', false]
+];
+var SOUTH_PATHS = [
+  ['/tamil-kollywood/', false], ['/telugu-tollywood/', false],
+  ['/malayalam-movies-hd/', false], ['/kannada-hd/', false],
+  ['/web-series-hd/', true], ['/', true]
+];
+var SOUTH_LANGS = ['Tamil', 'Telugu', 'Malayalam', 'Kannada'];
 var CATALOGS = {
-  'indian-movies':    { label: 'Indian Movie',    paths: INDIAN_PATHS,    type: 'movie',  langs: INDIAN_LANGS, rule: 'indian' },
-  'indian-series':    { label: 'Indian Series',   paths: INDIAN_PATHS,    type: 'series', langs: INDIAN_LANGS, rule: 'indian' },
-  'bangla':           { label: 'Bangla',          paths: [['/bangla-movies-series/', false], ['/web-series-hd/', true], ['/', true]], type: null, langs: ['Bangla', 'Bengali'], rule: 'bangla' },
-  'hollywood-movies': { label: 'Hollywood Movie', paths: HOLLYWOOD_PATHS, type: 'movie',  langs: ['English'], rule: 'hollywood' },
-  'hollywood-series': { label: 'Hollywood Series',paths: HOLLYWOOD_SERIES_PATHS, type: 'series', langs: ['English'], rule: 'hollywood' }
+  'recently-updated':     { label: 'Recently Updated',       paths: ALL_PATHS,   type: null,     langs: null,        rule: null,     limit: 20, keepDubbed: true },
+  'new-popular-movies':   { label: 'New and Popular Movie',  paths: ALL_PATHS,   type: 'movie',  langs: null,        rule: null,     sort: 'popular' },
+  'series-tv-shows':      { label: 'Series and TV Show',     paths: ALL_PATHS,   type: 'series', langs: null,        rule: null },
+  'south-indian':         { label: 'South Indian',           paths: SOUTH_PATHS, type: null,     langs: SOUTH_LANGS, rule: 'south' }
 };
-// Back-compat ids from v2.6 rows -> same info source, no TMDB.
+// Back-compat ids from earlier rows -> nearest section, same source.
 var ALIASES = {
-  'latest-releases': 'indian-movies',
-  'ott-theatre': 'indian-movies',
-  'airing-now': 'indian-movies',
-  'hindi-dubbed': 'indian-movies',
-  'indian-release-info': 'indian-movies',
-  'bangla-release-info': 'bangla'
+  'latest-releases': 'recently-updated',
+  'ott-theatre': 'recently-updated',
+  'airing-now': 'recently-updated',
+  'hindi-dubbed': 'new-popular-movies',
+  'indian-release-info': 'new-popular-movies',
+  'bangla-release-info': 'recently-updated',
+  'indian-movies': 'new-popular-movies',
+  'indian-series': 'series-tv-shows',
+  'bangla': 'recently-updated',
+  'hollywood-movies': 'new-popular-movies',
+  'hollywood-series': 'series-tv-shows'
 };
 function stripTags(html) {
   return html
@@ -126,6 +158,12 @@ function posterMap(html) {
 // Parse title + listing-date lines from a listing page's visible text.
 function parseListing(html) {
   var posters = posterMap(html);
+  // Featured/pinned cards (site shows them first on every listing).
+  var pinnedMap = {};
+  html.split('class="mo-card"').slice(1).forEach(function (chunk) {
+    var tm = chunk.match(/mo-title">([^<]+)</);
+    if (tm && /mo-pin-chip/.test(chunk)) pinnedMap[normKey(tm[1])] = 1;
+  });
   var lines = stripTags(html).split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
   var out = [], seen = {};
   for (var i = 0; i < lines.length; i++) {
@@ -197,6 +235,7 @@ function parseListing(html) {
       season: seasonM ? seasonM[0].replace(/\s+/, ' ') : '',
       chapter: chapterM ? chapterM[0] : '',
       type: isSeries ? 'series' : 'movie',
+      pinned: !!pinnedMap[normKey(line)],
       poster: poster,
       listedDate: listed.toISOString().slice(0, 10)
     });
@@ -205,11 +244,25 @@ function parseListing(html) {
 }
 // Sorted by MovieLink's current upload order in every row (boss order
 // 2026-12-26): whatever was uploaded last on the site comes first,
-// by listing date — not by release date. Same-age ties keep the
-// site's own listing order (first-seen order across merged pages).
-function sortItems(items) {
+// by listing date — not by release date. Listing dates are coarse
+// ("Yesterday", "1h ago"), so same-age ties must follow the site's
+// own display order (homepage first, then the web-series latest
+// section) — NOT the order category pages happened to be merged in,
+// which put e.g. Haiwaan before Vrushakarma and Teen Tigada before
+// Megaverse, opposite to the site. Pinned/Featured cards on the site
+// do not jump the queue: upload age still decides first.
+function sortItems(items, mode) {
   return items.sort(function (a, b) {
-    return a.age - b.age || (a.seq || 0) - (b.seq || 0);
+    var pa = (a.sitePos === undefined ? 1e9 : a.sitePos);
+    var pb = (b.sitePos === undefined ? 1e9 : b.sitePos);
+    if (mode === 'popular') {
+      // New and Popular: Featured/pinned first in site display
+      // order, then the rest newest-upload first.
+      return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
+        (a.pinned && b.pinned ? (pa - pb || (a.seq || 0) - (b.seq || 0))
+                              : (a.age - b.age || pa - pb || (a.seq || 0) - (b.seq || 0)));
+    }
+    return a.age - b.age || pa - pb || (a.seq || 0) - (b.seq || 0);
   });
 }
 function pageUrl(path, page) {
@@ -320,38 +373,61 @@ async function catalogItems(catalogId, page, pagesToFetch) {
   cat.paths.forEach(function (entry) {
     for (var i = 0; i < pagesToFetch; i++) {
       reqs.push(fetchListing(entry[0], page + i));
-      reqMeta.push(entry[1]);
+      reqMeta.push({ requireLang: entry[1], path: entry[0] });
     }
   });
   var lists = await Promise.all(reqs);
+  // Canonical site display order for same-age ties: homepage position
+  // first, then web-series latest-section position.
+  var sitePos = {};
+  lists.forEach(function (list, li) {
+    var p = reqMeta[li].path;
+    if (p !== '/' && p !== '/web-series-hd/') return;
+    var base = (p === '/' ? 0 : 1000);
+    list.forEach(function (it, idx) {
+      var k = (it.name + '|' + it.year + '|' + it.season + '|' + it.chapter).toLowerCase();
+      var pos = base + idx;
+      if (sitePos[k] === undefined || pos < sitePos[k]) sitePos[k] = pos;
+    });
+  });
   var seen = {}, items = [];
   lists.forEach(function (list, li) {
-    var requireLang = reqMeta[li];
+    var requireLang = reqMeta[li].requireLang;
     list.forEach(function (it) {
       if (cat.type && it.type !== cat.type) return;
-      // Foreign dubbed titles (site mixes some into BANGLA) belong to
-      // none of the 5 cards.
-      if (it.langs.some(function (l) { return /dubbed/i.test(l); })) return;
+      // Foreign dubbed titles belong to no section except Recently
+      // Updated, which mirrors the site's latest uploads as-is.
+      if (!cat.keepDubbed && it.langs.some(function (l) { return /dubbed/i.test(l); })) return;
       if (requireLang) {
         if (!sharedOk(cat.rule, it.langs)) return;
       } else if (cat.langs && it.langs.length) {
-        var langOk = it.langs.some(function (l) {
-          return cat.langs.some(function (w) { return l.indexOf(w) >= 0; });
-        });
+        // Bangla row: Bengali must be the FIRST audio language.
+        // Indian titles with a Bengali dub track ([Hindi & Bengali],
+        // e.g. Haiwaan) are Indian-row titles, not Bangla ones.
+        var langOk = (cat.rule === 'bangla')
+          ? /Bangla|Bengali/.test(it.langs[0] || '')
+          : it.langs.some(function (l) {
+              return cat.langs.some(function (w) { return l.indexOf(w) >= 0; });
+            });
         if (!langOk) return;
       }
       var k = (it.name + '|' + it.year + '|' + it.season + '|' + it.chapter).toLowerCase();
+      if (sitePos[k] !== undefined) it.sitePos = sitePos[k];
       if (!seen[k]) { it.seq = items.length; seen[k] = it; items.push(it); }
-      else if (!seen[k].poster && it.poster) seen[k].poster = it.poster;
+      else {
+        if (!seen[k].poster && it.poster) seen[k].poster = it.poster;
+        if (it.pinned) seen[k].pinned = true;
+        if (it.age < seen[k].age) seen[k].age = it.age;
+      }
     });
   });
-  return sortItems(items);
+  return sortItems(items, cat.sort);
 }
 async function getCatalog(args) {
   args = args || {};
   var catalogId = args.catalogId || args.id || '';
   if (ALIASES[catalogId]) catalogId = ALIASES[catalogId];
-  if (!CATALOGS[catalogId]) catalogId = 'indian-movies';
+  if (!CATALOGS[catalogId]) catalogId = 'recently-updated';
   var extra = args.extra || {};
   var search = args.search || extra.search;
   var page = parseInt(args.pageToken, 10) || Math.floor((args.skip || extra.skip || 0) / 20) + 1;
@@ -365,7 +441,7 @@ async function getCatalog(args) {
   }
   // Site pagination is JS-only (server returns page 1 for /page/N/),
   // so each row is the current listing page (~28 titles); no next token.
-  var items = (await catalogItems(catalogId, 1, 1)).slice(0, 30);
+  var items = (await catalogItems(catalogId, 1, 1)).slice(0, CATALOGS[catalogId].limit || 30);
   await enrich(items);
   return { metas: items.map(function (it) { return toMeta(it, CATALOGS[catalogId].label); }) };
 }

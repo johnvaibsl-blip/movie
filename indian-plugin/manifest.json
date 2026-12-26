@@ -2,9 +2,9 @@
   "name": "Aviora",
   "scrapers": [
     {
-      "id": "aviora-indian-movies",
-      "name": "Indian Movies",
-      "version": "2.10.0",
+      "id": "aviora-recently-updated",
+      "name": "Recently Updated",
+      "version": "2.11.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -13,17 +13,17 @@
       "enabled": true,
       "contentLanguage": [
         "hi",
+        "bn",
+        "en",
         "ta",
         "te",
         "ml",
-        "kn",
-        "mr",
-        "pa"
+        "kn"
       ],
       "catalogs": [
         {
-          "id": "indian-movies",
-          "name": "Indian Movies",
+          "id": "recently-updated",
+          "name": "Recently Updated",
           "type": "movie",
           "extra": [
             {
@@ -35,9 +35,9 @@
       ]
     },
     {
-      "id": "aviora-indian-series",
-      "name": "Indian Series",
-      "version": "2.10.0",
+      "id": "aviora-new-popular-movies",
+      "name": "New and Popular Movies",
+      "version": "2.11.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -46,17 +46,50 @@
       "enabled": true,
       "contentLanguage": [
         "hi",
+        "bn",
+        "en",
         "ta",
         "te",
         "ml",
-        "kn",
-        "mr",
-        "pa"
+        "kn"
       ],
       "catalogs": [
         {
-          "id": "indian-series",
-          "name": "Indian Series",
+          "id": "new-popular-movies",
+          "name": "New and Popular Movies",
+          "type": "movie",
+          "extra": [
+            {
+              "name": "search",
+              "isRequired": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aviora-series-tv-shows",
+      "name": "Series and TV Shows",
+      "version": "2.11.0",
+      "filename": "providers/indian.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "hi",
+        "bn",
+        "en",
+        "ta",
+        "te",
+        "ml",
+        "kn"
+      ],
+      "catalogs": [
+        {
+          "id": "series-tv-shows",
+          "name": "Series and TV Shows",
           "type": "tv",
           "extra": [
             {
@@ -68,9 +101,9 @@
       ]
     },
     {
-      "id": "aviora-bangla",
-      "name": "Bangla",
-      "version": "2.10.0",
+      "id": "aviora-south-indian",
+      "name": "South Indian",
+      "version": "2.11.0",
       "filename": "providers/indian.js",
       "supportedTypes": [
         "movie",
@@ -78,67 +111,16 @@
       ],
       "enabled": true,
       "contentLanguage": [
-        "bn"
+        "ta",
+        "te",
+        "ml",
+        "kn"
       ],
       "catalogs": [
         {
-          "id": "bangla",
-          "name": "Bangla",
+          "id": "south-indian",
+          "name": "South Indian",
           "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-hollywood-movies",
-      "name": "Hollywood Movies",
-      "version": "2.10.0",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "en"
-      ],
-      "catalogs": [
-        {
-          "id": "hollywood-movies",
-          "name": "Hollywood Movies",
-          "type": "movie",
-          "extra": [
-            {
-              "name": "search",
-              "isRequired": false
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "aviora-hollywood-series",
-      "name": "Hollywood Series",
-      "version": "2.10.0",
-      "filename": "providers/indian.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "en"
-      ],
-      "catalogs": [
-        {
-          "id": "hollywood-series",
-          "name": "Hollywood Series",
-          "type": "tv",
           "extra": [
             {
               "name": "search",
